@@ -23,14 +23,6 @@ IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg", ".ico"}
 PDF_EXTS = {".pdf"}
 EBOOK_EXTS = {".epub", ".mobi", ".azw3", ".azw", ".rtf", ".odt", ".fb2"}
 HTML_EXTS = {".html", ".htm", ".xhtml"}
-# 这些扩展名即使能解码也按纯文本处理（源码/配置/日志/数据）
-TEXT_EXTS = {
-    ".txt", ".log", ".json", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf",
-    ".csv", ".tsv", ".xml", ".html", ".htm", ".css", ".js", ".ts", ".jsx", ".tsx",
-    ".py", ".pyw", ".ps1", ".bat", ".cmd", ".sh", ".c", ".h", ".cpp", ".hpp",
-    ".cs", ".java", ".go", ".rs", ".rb", ".php", ".sql", ".lua", ".vue", ".svelte",
-    ".tex", ".rst", ".org", ".diff", ".patch", ".gitignore", ".env",
-}
 
 _TEXT_SNIFF_BYTES = 8192
 
