@@ -42,7 +42,7 @@ cp -r src/. dist-app/MDViewer/app/
 cp installer/assets/mdviewer.ico dist-app/MDViewer/app/assets/
 diff -rq src dist-app/MDViewer/app          # 必须无输出（唯一允许 mdviewer.ico）
 
-# ③ 三个闸（缺一即中止，见 specs/01 R-01-05；项目在 C:\Projects 非同步树，原地验证）
+# ③ 三个闸（缺一即中止，见 specs/10-架构/01-目录分层与落点.md R-01-05；项目在 C:\Projects 非同步树，原地验证）
 cd dist-app/MDViewer
 runtime/python.exe -B -c "import clr; print('CLR_OK')"                                            # CLR_OK
 runtime/python.exe -B -c "from tkwebview2.tkwebview2 import have_runtime; print(have_runtime())"  # True
@@ -75,8 +75,8 @@ python tools/icon/build_ico.py tmp/icon installer/assets/mdviewer.ico
 | 改什么 | 在哪改 |
 |---|---|
 | 安装包版本号 | `installer/mdviewer.iss` `#define MyAppVersion` |
-| 进度台账版本行 | `TODO.md`「当前版本：vX.Y.Z」（闸门 C2 会校验两处一致） |
+| 进度台账版本行 | `records/status.md`「当前版本：vX.Y.Z」（闸门 C 项会校验两处一致） |
 | 对外版本记录 | `CHANGELOG.md` |
 
-> 规格变更另记 `specs/spec-changelog.md`（对内流水账，与对外的 `CHANGELOG.md` 不同）。
+> 规格变更另记 `records/changelog.md`（对内流水账，与对外的 `CHANGELOG.md` 不同）。
 > 历史安装包只保留最新一个，旧的直接删。

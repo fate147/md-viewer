@@ -17,7 +17,7 @@
   --fs: 19px;
 }
 
-/* 内置字体：霞鹜文楷（specs/04 R-04-04）。
+/* 内置字体：霞鹜文楷（specs/60-视觉与排版/01-主题与颜色.md R-04-04）。
  * 字体目录由 web_client.py _on_core 映射为 https://mdv.assets/；
  * 不能用 file:// 直连——file:// 页面请求 file:// 字体在 Chromium 下会被 CORS 拦截。
  * 只有选用「霞鹜文楷」时才会真正拉取（font-display: swap 先显示回退字体）。 */
@@ -194,7 +194,7 @@ body {
   text-align: justify;
   overflow-wrap: break-word;
 
-  /* ---- 中文排版细则（v3.1 阶段 1，specs/00 中文排版数值表 / specs/03 R-03-12）----
+  /* ---- 中文排版细则（v3.1 阶段 1，specs/60-视觉与排版/00-视觉总则.md 中文排版数值表 / specs/60-视觉与排版/02-中文排版与结构识别.md R-03-12）----
    * 全部为 CSS 原生能力；浏览器不支持时静默降级（未知属性被忽略，不报错）。
    * 禁止用 JS 插入零宽字符伪造间距（R-03-12），源文本逐字不改。 */
   text-autospace: normal;          /* 中西文自动间隙，渐进增强 */
@@ -241,7 +241,7 @@ body {
 .md-body.doc-mode li { margin: .4em 0; }
 .md-body.doc-mode blockquote { margin: 1.1em 0; }
 
-/* 分块渲染占位（v3.1 阶段 3 / specs/03 R-03-09）：
+/* 分块渲染占位（v3.1 阶段 3 / specs/40-功能域/00-阅读渲染与长文档.md R-03-09）：
  * 未渲染块保留占位高度以撑起全文滚动范围；占位不带内容，也不应参与任何排版规则。 */
 .md-block { display: block; }
 .md-block.md-placeholder { pointer-events: none; overflow: hidden; }
@@ -425,7 +425,7 @@ body {
 }
 
 /* ================================================== 应用外壳：菜单栏 + 状态栏
- * 结构/数值依据 specs/00「应用外壳视觉法」；2026-11-05 对齐 PhotoMM：
+ * 结构/数值依据 specs/60-视觉与排版/00-视觉总则.md「应用外壳视觉法」；2026-11-05 对齐 PhotoMM：
  * 44px 标题栏、14px 菜单、10px 圆角、中性灰阶（颜色由 --shell-* 下发）。 */
 #appbar {
   flex: none; height: var(--shell-titlebar-h, 44px);
@@ -522,7 +522,7 @@ body {
 }
 #mode-chip.mode-editing { color: var(--accent); border-color: var(--accent); }
 
-/* TTS 播放条（specs/09 R-09-05）：状态栏上方轻量条，吃主题变量、遵循外壳克制 */
+/* TTS 播放条（specs/40-功能域/03-TTS语音播报.md R-09-05）：状态栏上方轻量条，吃主题变量、遵循外壳克制 */
 #ttsbar {
   flex: none; height: 34px; display: flex; align-items: center; gap: 10px;
   padding: 0 14px; background: var(--shell-bg);
@@ -553,7 +553,7 @@ body {
 /* 原生外壳回退：隐藏页面内菜单/状态栏/播放条，避免双份 */
 body.chrome-native #appbar, body.chrome-native #statusbar, body.chrome-native #ttsbar { display: none; }
 
-/* ================================================== 外壳 token（specs/04 R-04-07）
+/* ================================================== 外壳 token（specs/60-视觉与排版/01-主题与颜色.md R-04-07）
  * 实际值由 theme.py shell_vars(theme_id) 经 main.pyw → app.js MDV.setUIMeta 下发；
  * 这里只是首帧兜底，引用当前内容主题变量，不另设中性色板。 */
 :root {
@@ -604,7 +604,7 @@ body.chrome-native #appbar, body.chrome-native #statusbar, body.chrome-native #t
 @keyframes mdv-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes mdv-pop { from { transform: translateY(-6px) scale(.99); opacity: 0; } to { transform: none; opacity: 1; } }
 
-/* 无边框自绘边缘缩放把手（specs/01 R-01-07，2026-11-02） */
+/* 无边框自绘边缘缩放把手（specs/10-架构/02-启动时序.md R-01-07，2026-11-02） */
 #resize-edges { position: fixed; inset: 0; z-index: 900; pointer-events: none; }
 .rz { position: fixed; pointer-events: auto; }
 .rz-n { top: 0; left: 8px; right: 8px; height: 5px; cursor: n-resize; }
@@ -727,7 +727,7 @@ body.chrome-native #appbar, body.chrome-native #statusbar, body.chrome-native #t
   to { opacity: 1; transform: none; }
 }
 
-/* ================= 多格式视图（specs/10） ================= */
+/* ================= 多格式视图（specs/40-功能域/04-多格式文件查看.md） ================= */
 /* 纯文本（.txt/源码/日志）：保留原始换行，不做 markdown 排版 */
 .plain-text {
   margin: 0;
@@ -773,16 +773,16 @@ body.chrome-native #appbar, body.chrome-native #statusbar, body.chrome-native #t
 }
 .bin-open:hover { background: var(--select); color: var(--fg); }
 
-/* PDF 视图：iframe 铺满阅读区，交给 WebView2 内置 PDF 查看器（specs/10 R-10-07） */
+/* PDF 视图：iframe 铺满阅读区，交给 WebView2 内置 PDF 查看器（specs/40-功能域/04-多格式文件查看.md R-10-07） */
 #reader { position: relative; }
 .pdf-view { position: absolute; inset: 0; display: flex; background: var(--bg); }
 .pdf-frame { flex: 1; width: 100%; height: 100%; border: 0; background: #fff; }
 
-/* HTML 视图（specs/10 R-10-07 同族）：iframe 铺满阅读区 */
+/* HTML 视图（specs/40-功能域/04-多格式文件查看.md R-10-07 同族）：iframe 铺满阅读区 */
 .html-view { position: absolute; inset: 0; display: flex; background: #fff; }
 .html-frame { flex: 1; width: 100%; height: 100%; border: 0; background: #fff; }
 
-/* 纯文本按正文排版：压掉 .md-body pre 的代码块外框（背景/边框/内边距）——specs/10 R-10-02 */
+/* 纯文本按正文排版：压掉 .md-body pre 的代码块外框（背景/边框/内边距）——specs/40-功能域/04-多格式文件查看.md R-10-02 */
 #reader pre.plain-text,
 #reader.md-body pre.plain-text {
   background: transparent;

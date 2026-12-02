@@ -76,7 +76,7 @@
   function docText(id) {
     var d = state.docs.get(id);
     if (!d) return "";
-    // specs/03 R-03-16：大文档不建 EditorState，文本权威退回原始字符串
+    // specs/40-功能域/00-阅读渲染与长文档.md R-03-16：大文档不建 EditorState，文本权威退回原始字符串
     return d.st ? d.st.doc.toString() : (d.raw || "");
   }
 
@@ -105,12 +105,12 @@
     updateModeChip();
   }
 
-  // 超大书卷禁止进编辑态（specs/03 R-03-14，2026-11-02）
+  // 超大书卷禁止进编辑态（specs/40-功能域/00-阅读渲染与长文档.md R-03-14，2026-11-02）
   // 实测：776K 字符小说切到编辑态，第二次要 636ms —— CodeMirror 首次真正
   // 布局全部 10690 行的固有开销（锚点 2ms、setState 1ms，均已排除）。
   // 小说模式下编辑需求低，直接拒绝比卡 0.6 秒更好。
   var F2_EDIT_MAX_CHARS = 200000;
-  // 绝对上限（specs/03 R-03-14，2026-11-24）：任何排版模式都拒绝。
+  // 绝对上限（specs/40-功能域/00-阅读渲染与长文档.md R-03-14，2026-11-24）：任何排版模式都拒绝。
   // R-03-16 之后大文档平时不建 EditorState，若文档模式下放行，按一次 F2
   // 就要为 300 万字符以上建状态 —— 8M 字符实测线性外推是秒级卡死。
   var F2_EDIT_HARD_CHARS = 3000000;
@@ -132,7 +132,7 @@
     var d0 = state.docs.get(state.activeId);
     if (!d0 || (d0.kind !== "markdown" && d0.kind !== "text")) {
       pushEvent({ type: "toast", text: "该文件类型不支持编辑" });
-      return false;                        // specs/10 R-10-05
+      return false;                        // specs/40-功能域/04-多格式文件查看.md R-10-05
     }
     if (tooLargeForEditor()) {
       pushEvent({ type: "toast", text: "文档过大，暂不支持编辑（" +
@@ -149,7 +149,7 @@
     if (state.mode === "reader" &&
         (!d0 || (d0.kind !== "markdown" && d0.kind !== "text"))) {
       pushEvent({ type: "toast", text: "该文件类型不支持编辑" });
-      return;                              // specs/10 R-10-05
+      return;                              // specs/40-功能域/04-多格式文件查看.md R-10-05
     }
     if (state.mode === "reader" && tooLargeForEditor()) {
       pushEvent({ type: "toast", text: "文档过大，暂不支持编辑（" +
@@ -220,9 +220,9 @@
     } else {
       applyReadingClass();
       var text = docText(state.activeId);
-      // specs/10 R-10-02：text 走纯文本渲染，markdown 走原管线
+      // specs/40-功能域/04-多格式文件查看.md R-10-02：text 走纯文本渲染，markdown 走原管线
       if (kind === "text") {
-        // 代码/配置用等宽；.txt/.log 这类正文用正文字体（specs/10 R-10-02）
+        // 代码/配置用等宽；.txt/.log 这类正文用正文字体（specs/40-功能域/04-多格式文件查看.md R-10-02）
         var codeLike = CODELIKE_EXT.test(d.name || "");
         MDV.renderPlain(text, d.baseDir, { mono: codeLike });
       }
@@ -246,7 +246,7 @@
     }
   }
 
-  // ---- 图片 / 二进制视图（specs/10 R-10-03/R-10-04）----
+  // ---- 图片 / 二进制视图（specs/40-功能域/04-多格式文件查看.md R-10-03/R-10-04）----
   function humanSize(n) {
     n = +n || 0;
     if (n >= 1048576) return (n / 1048576).toFixed(1) + " MB";
@@ -261,7 +261,7 @@
     var img = document.createElement("img");
     img.alt = d.name || "";
     img.title = d.name || "";
-    // 图裂了不能只留白：换成提示卡 + 系统打开（specs/10 R-10-03 增补）
+    // 图裂了不能只留白：换成提示卡 + 系统打开（specs/40-功能域/04-多格式文件查看.md R-10-03 增补）
     img.addEventListener("error", function () {
       renderBinaryDoc({
         name: d.name, size: d.size, path: d.path,
@@ -273,7 +273,7 @@
     readerEl.appendChild(wrap);
   }
 
-  // PDF：页面内 iframe 交给 WebView2 内置查看器（specs/10 R-10-07，2026-11-24 实测可用）
+  // PDF：页面内 iframe 交给 WebView2 内置查看器（specs/40-功能域/04-多格式文件查看.md R-10-07，2026-11-24 实测可用）
   function renderPdfDoc(d) {
     readerEl.innerHTML = "";
     var wrap = document.createElement("div");
@@ -286,7 +286,7 @@
     readerEl.appendChild(wrap);
   }
 
-  // HTML：页面内 iframe 直接渲染（specs/10 R-10-07 同族，只读）
+  // HTML：页面内 iframe 直接渲染（specs/40-功能域/04-多格式文件查看.md R-10-07 同族，只读）
   function renderHtmlDoc(d) {
     readerEl.innerHTML = "";
     var wrap = document.createElement("div");
@@ -337,9 +337,9 @@
     var meta = state.pendingMeta || {};
     var kind = meta.kind || "markdown";
     var editable = kind === "markdown" || kind === "text";
-    // specs/03 R-03-16：大文档不建 EditorState —— >F2_EDIT_MAX_CHARS 的文本本来
+    // specs/40-功能域/00-阅读渲染与长文档.md R-03-16：大文档不建 EditorState —— >F2_EDIT_MAX_CHARS 的文本本来
     // 就不许编辑（R-03-14），建了纯属白付秒级时间与几十 MB 内存；文本留在 raw。
-    // specs/10：图片/二进制不产生文本，也不建编辑态。
+    // specs/40-功能域/04-多格式文件查看.md：图片/二进制不产生文本，也不建编辑态。
     var st = (editable && raw.length <= F2_EDIT_MAX_CHARS) ? MDV.stateFromDoc(raw) : null;
     var d = {
       st: st,
@@ -419,7 +419,7 @@
     }
   };
 
-  // 手动显示/隐藏目录（写 localStorage 逃生阀，见 specs/06 R-06-07）
+  // 手动显示/隐藏目录（写 localStorage 逃生阀，见 specs/30-数据与契约/01-配置字段.md R-06-07）
   MDV.toggleToc = function () {
     var on = !MDV.isTocVisible();
     var sec = MDV.currentSection ? MDV.currentSection() : null;
@@ -427,7 +427,7 @@
     MDV.setTocVisible(on);
     pushEvent({ type: "tocToggle", visible: on });
     // 位置保锚：列宽变化后正文换行，像素 scrollTop 不再对应原内容——
-    // 切换后用 MDV.scrollToHeading 回到同一标题（specs/03 R-03-03 语义延伸）。
+    // 切换后用 MDV.scrollToHeading 回到同一标题（specs/40-功能域/01-编辑双态.md R-03-03 语义延伸）。
     if (anchorId) {
       requestAnimationFrame(function () { MDV.scrollToHeading(anchorId); });
     }
@@ -703,7 +703,7 @@
     };
   }
 
-  // 全文计数（一次；缓存到 d.stats，specs/03 R-03-16）
+  // 全文计数（一次；缓存到 d.stats，specs/40-功能域/00-阅读渲染与长文档.md R-03-16）
   function countText(s) {
     var cjk = (s.match(/[\u2e80-\u9fff\uf900-\ufaff]/g) || []).length;
     var latin = (s.replace(/[\u2e80-\u9fff\uf900-\ufaff]/g, " ")
@@ -711,7 +711,7 @@
     return { chars: s.length, words: cjk + latin };
   }
 
-  // 诊断用（只读）：当前活动文档的装载元数据（specs/10 验证用）
+  // 诊断用（只读）：当前活动文档的装载元数据（specs/40-功能域/04-多格式文件查看.md 验证用）
   MDV.debugDoc = function () {
     var d = state.docs.get(state.activeId);
     if (!d) return null;
@@ -760,7 +760,7 @@
     return JSON.stringify(s);
   };
 
-  // ================= 应用外壳：菜单栏 + 状态栏（第一期，specs/00 外壳视觉法）=================
+  // ================= 应用外壳：菜单栏 + 状态栏（第一期，specs/60-视觉与排版/00-视觉总则.md 外壳视觉法）=================
   var menubarEl = document.getElementById("menubar");
   var statusLeftEl = document.getElementById("status-left");
   var statusRightEl = document.getElementById("status-right");
@@ -787,7 +787,7 @@
     }, ms || 2000);
   };
 
-  // ================= TTS 播放条（specs/09 R-09-05/R-09-10）=================
+  // ================= TTS 播放条（specs/40-功能域/03-TTS语音播报.md R-09-05/R-09-10）=================
   // 页面只呈现状态与播放音频；合成/分块/缓存全在 Python 后台线程（R-09-03）。
   // chunk 事件带虚拟 host URL，入队流式播放（边合成边播，R-09-02）。
   var ttsbarEl = document.getElementById("ttsbar");
@@ -1181,15 +1181,15 @@
     if (meta) {
       for (var k in meta) uiMeta[k] = meta[k];
       var rootStyle = document.documentElement.style;
-      // 外壳色板由 Python theme.py shell_vars() 下发（specs/04 R-04-07）
+      // 外壳色板由 Python theme.py shell_vars() 下发（specs/60-视觉与排版/01-主题与颜色.md R-04-07）
       if (meta.shellVars) {
         for (var sk in meta.shellVars) rootStyle.setProperty(sk, meta.shellVars[sk]);
       }
-      // 文档模式版心上限 = 屏幕宽 2/3（specs/05 R-05-12 / specs/00）
+      // 文档模式版心上限 = 屏幕宽 2/3（specs/30-数据与契约/00-桥协议.md R-05-12 / specs/60-视觉与排版/00-视觉总则.md）
       if (meta.docMaxWidth) {
         rootStyle.setProperty("--doc-max-width", Math.round(meta.docMaxWidth) + "px");
       }
-      // 阅读字体（specs/04 R-04-04）：auto 时移除变量，交回书卷/文档默认字体栈
+      // 阅读字体（specs/60-视觉与排版/01-主题与颜色.md R-04-04）：auto 时移除变量，交回书卷/文档默认字体栈
       if (meta.readingFontCss) rootStyle.setProperty("--reading-font", meta.readingFontCss);
       else rootStyle.removeProperty("--reading-font");
     }
@@ -1200,7 +1200,7 @@
     updateModeChip();
   };
 
-  // ---- 窗口控制（第二期：自绘标题栏，specs/01 R-01-07）----
+  // ---- 窗口控制（第二期：自绘标题栏，specs/10-架构/02-启动时序.md R-01-07）----
   var winTitleEl = document.getElementById("win-title");
   var _winMin = document.getElementById("win-min");
   var _winMax = document.getElementById("win-max");
@@ -1222,7 +1222,7 @@
   });
   MDV.setWindowTitle = function (t) { if (winTitleEl) winTitleEl.textContent = t || "MD Viewer"; };
 
-  // 边缘/角落缩放把手 → 通知 Python 程序化缩放（无边框窗口，specs/01 R-01-07）
+  // 边缘/角落缩放把手 → 通知 Python 程序化缩放（无边框窗口，specs/10-架构/02-启动时序.md R-01-07）
   Array.prototype.forEach.call(document.querySelectorAll(".rz"), function (el) {
     el.addEventListener("mousedown", function (e) {
       e.preventDefault();
@@ -1333,7 +1333,7 @@
   MDV.openPalette = openPalette;
   MDV.closePalette = closePalette;
 
-  // ---- 帮助面板（MDV_SHORTCUTS 单一来源，specs/00）----
+  // ---- 帮助面板（MDV_SHORTCUTS 单一来源，specs/60-视觉与排版/00-视觉总则.md）----
   var _shortcutGroups = null;
   function groupShortcuts() {
     if (_shortcutGroups) return _shortcutGroups;

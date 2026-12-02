@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """窗口外壳增强（Win32/DWM）：第二/三期。
 
-职责（specs/01 R-01-07 / specs/00 应用外壳视觉法）：
+职责（specs/10-架构/02-启动时序.md R-01-07 / specs/60-视觉与排版/00-视觉总则.md 应用外壳视觉法）：
 - 去掉系统标题栏（保留 WS_THICKFRAME → 系统缩放/贴边/阴影/无障碍仍在）；
 - DwmExtendFrameIntoClientArea 让客户区覆盖标题栏区域，标题栏由页面自绘；
 - 深色标题栏 DWMWA_USE_IMMERSIVE_DARK_MODE（Win10 1809+）；
@@ -318,7 +318,7 @@ def _make_wndproc():
         old, root, _self = entry
         try:
             # 缩放期（临时加了 WS_THICKFRAME）让客户区=整窗：DWM 没有边框可画，
-            # 消除拖边时那一圈透明白边（specs/01 R-01-07）。
+            # 消除拖边时那一圈透明白边（specs/10-架构/02-启动时序.md R-01-07）。
             if msg == WM_NCCALCSIZE and wparam and \
                     getattr(root, "_mdv_resizing", False):
                 return 0
@@ -338,7 +338,7 @@ def _make_wndproc():
 
 
 def install_wndproc(root, hwnd: int) -> bool:
-    """子类化顶层窗口过程（specs/01 R-01-07 缩放期零非客户区）。
+    """子类化顶层窗口过程（specs/10-架构/02-启动时序.md R-01-07 缩放期零非客户区）。
 
     只拦 WM_NCCALCSIZE 且仅在 `_mdv_resizing` 为真时返回 0；其余消息原样
     交回旧窗口过程（Tk 自己的处理不受影响）。返回是否已安装（失败静默降级）。
@@ -360,7 +360,7 @@ def install_wndproc(root, hwnd: int) -> bool:
 
 
 def resize(root, edge: str) -> None:
-    """边缘/角落缩放：交给系统原生 resize 循环（specs/01 R-01-07）。
+    """边缘/角落缩放：交给系统原生 resize 循环（specs/10-架构/02-启动时序.md R-01-07）。
 
     前提：保留 WS_THICKFRAME。按下自绘把手时发送 WM_NCLBUTTONDOWN + HT 码，
     系统自己跟手缩放，不在 Python 主线程里轮询 SetWindowPos。

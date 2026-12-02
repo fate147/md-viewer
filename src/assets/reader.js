@@ -121,7 +121,7 @@
 
   // ---------------- 文档/书卷双排版模式（2026-10-11，2026-11-05 升级） ----------------
   // 技术文档用无缩进左对齐的无衬线排版；小说散文保持衬线缩进两端对齐。
-  // auto 判别（specs/03 R-03-05）：
+  // auto 判别（specs/40-功能域/01-编辑双态.md R-03-05）：
   //   1) 有代码围栏或表格，且中文小说卷/章行 < 3 → 文档模式；
   //   2) 否则标题 ≥ 3 且列表/行内代码/链接特征足够 → 文档模式；
   //   3) 中文小说结构优先判书卷，避免误伤。
@@ -154,7 +154,7 @@
     return headings >= 3 && (lists >= 5 || inlineCode >= 4 || links >= 3);
   };
 
-  // ================= 渲染管线（v3.1 阶段 3 / specs/03 R-03-09）=================
+  // ================= 渲染管线（v3.1 阶段 3 / specs/40-功能域/00-阅读渲染与长文档.md R-03-09）=================
   // 阈值：≤ CHUNK_THRESHOLD 走全量（与 v3.0 行为完全一致，2.3MB 基线在此路径）；
   // > 阈值走分块。回滚开关：CHUNK_THRESHOLD = Infinity 即永远走全量。
   var CHUNK_THRESHOLD = 1000000;
@@ -471,7 +471,7 @@
 
     // 记录填充前的实际高度，用于校正估算
     if (blk.plain) {
-      // 纯文本块：转义后原样保留换行（specs/10 R-10-02）
+      // 纯文本块：转义后原样保留换行（specs/40-功能域/04-多格式文件查看.md R-10-02）
       wrap.innerHTML = "<pre class=\"plain-text" + (_plainMono ? " mono" : "")
         + "\">" + escapeHtml(blk.raw) + "</pre>";
     } else {
@@ -496,7 +496,7 @@
     _needMeasure.push(blk);
     markPrefixDirty(blk.index);   // 该块及之后的前缀和待重算（增量）
 
-    // 3.7 图片高度回填（specs/03 R-03-09 不变量④）：
+    // 3.7 图片高度回填（specs/40-功能域/00-阅读渲染与长文档.md R-03-09 不变量④）：
     // img 是异步加载的，加载后块会被撑高；若不回填，前缀和失准会让其后的章定位漂移。
     var imgs = wrap.querySelectorAll("img");
     for (var i = 0; i < imgs.length; i++) {
@@ -672,7 +672,7 @@
     }
   }
 
-  // ---- 纯文本路径（specs/10：.txt/源码/日志等不做 markdown 解析）----
+  // ---- 纯文本路径（specs/40-功能域/04-多格式文件查看.md：.txt/源码/日志等不做 markdown 解析）----
   function escapeHtml(s) {
     return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;")
                     .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -764,7 +764,7 @@
              tokenTypes: (b.tokens || []).map(function (t) { return t.type; }).slice(0, 12) };
   };
 
-  // ---------------- 大纲索引（v3.1 阶段 2 / specs/03 R-03-10） ----------------
+  // ---------------- 大纲索引（v3.1 阶段 2 / specs/40-功能域/00-阅读渲染与长文档.md R-03-10） ----------------
   // 唯一数据源：目录侧栏、状态栏位置、章间跳转只读本索引，禁止各自重算标题。
   // 输出 [{ level, kind, text, id, blockIndex, offsetTop, chars }]
   //   kind: volume | chapter | heading ；chars = 本章/卷正文字符数
@@ -1305,7 +1305,7 @@
 
   // 阅读 → 编辑：视口顶部最近的标题对应到编辑器行号（1 起）
   MDV.anchorLineFromReader = function (docText) {
-    // 计划 3.6（specs/03 R-03-09 不变量④）：分块模式下用「前缀和 + 二分」反查，
+    // 计划 3.6（specs/40-功能域/00-阅读渲染与长文档.md R-03-09 不变量④）：分块模式下用「前缀和 + 二分」反查，
     // 全量模式用「offsetTop 快照 + 线性」——两条路径都只做一次布局读取。
     // 旧实现在循环条件里逐个读 offsetTop，3955 标题触发 3955 次强制布局（570ms）。
     var top = readerEl.scrollTop;

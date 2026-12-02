@@ -54,7 +54,7 @@ def _file_url(path: Path) -> str:
 
 
 def file_url(path: str | Path) -> str:
-    """单个文件的 file URL（图片视图用；specs/10）。"""
+    """单个文件的 file URL（图片视图用；specs/40-功能域/04-多格式文件查看.md）。"""
     return _file_url(Path(path))
 
 
@@ -194,7 +194,7 @@ class WebClient(tk.Frame):
             self._url_loaded = False
 
     def set_background(self, color_hex: str) -> None:
-        """同步 WebView2 控件底色 + Tk 宿主底色（specs/01 R-01-07 首帧主题）。
+        """同步 WebView2 控件底色 + Tk 宿主底色（specs/10-架构/02-启动时序.md R-01-07 首帧主题）。
 
         tkwebview2 建控件时传的 background_color 只有 transparent=True 才生效，
         控件实际是 WinForms 默认白底；不显式设 DefaultBackgroundColor，深色
@@ -292,7 +292,7 @@ class WebClient(tk.Frame):
         self._call(f"window.__app.setReadingMode({json.dumps(mode)})")
 
     def init_toc_visible(self, default_visible: bool) -> None:
-        """启动初始化目录状态（specs/06：**不写 manual**，auto 仍生效）。
+        """启动初始化目录状态（specs/30-数据与契约/01-配置字段.md：**不写 manual**，auto 仍生效）。
 
         与 set_toc_visible 的区别：后者是用户在菜单里手动切换，会持久化并
         覆盖 auto 判定；本方法只给初始状态，文档模式仍应自动隐藏目录。
@@ -301,11 +301,11 @@ class WebClient(tk.Frame):
             f"window.__app.initTocVisible({'true' if default_visible else 'false'})")
 
     def set_toc_visible(self, visible: bool) -> None:
-        """用户手动切换目录显示（specs/05 R-05-11）：只传状态，不传大纲数据。"""
+        """用户手动切换目录显示（specs/30-数据与契约/00-桥协议.md R-05-11）：只传状态，不传大纲数据。"""
         self._call(f"window.__app.setTocVisible({'true' if visible else 'false'})")
 
     def set_toc_mode(self, mode: str, clear_manual: bool = False) -> None:
-        """下发目录显示模式 auto|always|never（specs/06 R-06-07，2026-11-02）。
+        """下发目录显示模式 auto|always|never（specs/30-数据与契约/01-配置字段.md R-06-07，2026-11-02）。
 
         clear_manual=True 用于菜单入口：清除用户手动覆盖，令所选模式立即生效；
         启动下发用默认 False，保留 localStorage 的手动偏好。
@@ -314,7 +314,7 @@ class WebClient(tk.Frame):
         self._call(f"window.__app.setTocMode({json.dumps(m)},"
                    f"{'true' if clear_manual else 'false'})")
 
-    # —— 应用外壳（第一期：页面内菜单/状态栏；specs/05 R-05-12）——
+    # —— 应用外壳（第一期：页面内菜单/状态栏；specs/30-数据与契约/00-桥协议.md R-05-12）——
     def set_status(self, payload: dict) -> None:
         self._call("window.__app.setStatus(" + json.dumps(payload, ensure_ascii=False) + ")")
 
@@ -328,7 +328,7 @@ class WebClient(tk.Frame):
         self._call("window.__app.setWindowTitle(" + json.dumps(text, ensure_ascii=False) + ")")
 
     def set_tts_state(self, payload: dict) -> None:
-        """TTS 播放状态 → 页面播放条（specs/09 R-09-05/R-09-10，2026-11-19）。
+        """TTS 播放状态 → 页面播放条（specs/40-功能域/03-TTS语音播报.md R-09-05/R-09-10，2026-11-19）。
 
         payload 由主线程从 TTSController.drain() 的事件转换；经既有 evaluate_js
         通道发往 window.__app.setTtsState（延续 R-05-09 禁旁路）。
@@ -341,7 +341,7 @@ class WebClient(tk.Frame):
     def open_doc(self, tab_id: int, name: str, base_dir: str | None,
                  kind: str = "markdown", src: str = "", path: str = "",
                  size: int = 0, note: str = "") -> None:
-        """装载文档头（specs/05 R-05-13）：kind 决定页面用哪种视图渲染。"""
+        """装载文档头（specs/30-数据与契约/00-桥协议.md R-05-13）：kind 决定页面用哪种视图渲染。"""
         meta = {"name": name, "baseDir": dir_file_url(base_dir), "kind": kind,
                 "src": src, "path": path, "size": int(size), "note": note}
         self._call(f"window.__app.openDoc({tab_id},{json.dumps(meta, ensure_ascii=False)})")
@@ -525,8 +525,8 @@ class WebClient(tk.Frame):
         if core is None or self._core is not None:
             return
         self._core = core
-        self._map_asset_fonts(core)      # 内置字体目录映射（specs/04 R-04-04）
-        self._map_tts_cache(core)        # TTS 音频缓存目录映射（specs/09 R-09-10）
+        self._map_asset_fonts(core)      # 内置字体目录映射（specs/60-视觉与排版/01-主题与颜色.md R-04-04）
+        self._map_tts_cache(core)        # TTS 音频缓存目录映射（specs/40-功能域/03-TTS语音播报.md R-09-10）
         self._apply_default_bg()         # 初始化完成后重申主题底色
         self._install_nav_guard(core)
         if not self._ready_left:

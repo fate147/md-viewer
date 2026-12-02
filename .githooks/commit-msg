@@ -1,9 +1,9 @@
 #!/bin/bash
 # commit-msg hook: SDD 规格落点闸门
 #
-# 规则：feat 提交必须声明 `Spec: 00,04` 并同时改对应规格 + changelog；
+# 规则：feat 提交必须声明 `Spec: <层名>`（如 `Spec: 40-功能域`）并同时改对应规格 + changelog；
 # 小 bug/重构可写 `Spec: none`，不强制改规格。
-# 详见 AGENTS.md「变更分类与规格落点」。
+# 详见 AGENTS.md「变更分类与提交声明」。
 
 cd "$(git rev-parse --show-toplevel)" || exit 0
 

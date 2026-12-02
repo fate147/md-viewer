@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""TTS 核心服务（services）：edge-tts 云端神经合成 + 分块流式 + 手动缓存（F26 / specs/09）。
+"""TTS 核心服务（services）：edge-tts 云端神经合成 + 分块流式 + 手动缓存（F26 / specs/40-功能域/03-TTS语音播报.md）。
 
-设计纪律（specs/09）：
+设计纪律（specs/40-功能域/03-TTS语音播报.md）：
 - R-09-01 引擎：edge-tts（微软 Edge 朗读端点、需联网），默认音色/语速以本模块常量为唯一源。
 - R-09-02 分块：1200 字/块，按句读/段落边界切分，块序列单任务串行。
 - R-09-03 后台线程：合成在独立线程 + 独立 asyncio 事件循环；状态/进度/错误经线程安全
@@ -27,7 +27,7 @@ import time
 import traceback
 from pathlib import Path
 
-# —— 常量（specs/09 R-09-01/02/08；取值唯一源）——
+# —— 常量（specs/40-功能域/03-TTS语音播报.md R-09-01/02/08；取值唯一源）——
 DEFAULT_VOICE = "zh-CN-XiaoxiaoNeural"
 DEFAULT_RATE = "+0%"             # edge-tts 格式：如 "-10%" / "+20%"
 CHUNK_CHARS = 1200               # 每块字数（约 8 分钟音频，卡在服务端 10 分钟上限内）

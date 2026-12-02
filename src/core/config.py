@@ -30,19 +30,19 @@ CONFIG_PATH = app_base_dir() / ".md-viewer-config.json"
 
 DEFAULTS: dict = {
     "theme": "paper",
-    # 启动始终普通窗口；maximized 为 v2 死字段，不读不写（specs/06 R-06-08）
+    # 启动始终普通窗口；maximized 为 v2 死字段，不读不写（specs/30-数据与契约/01-配置字段.md R-06-08）
     "window": {"width": 1200, "height": 800, "x": None, "y": None, "chrome": "custom"},
     "layout": {
         "reading_mode": "auto",   # 排版模式: auto|book|doc（2026-10-11）
-        "toc_visible": True,      # 目录显示（specs/06 R-06-07，2026-11-01）
+        "toc_visible": True,      # 目录显示（specs/30-数据与契约/01-配置字段.md R-06-07，2026-11-01）
         "toc_mode": "auto",       # auto|always|never：auto=书卷显示/文档隐藏
-        "ui_theme": "system",     # 外壳亮暗: system|light|dark（specs/06 R-06-08，2026-11-02）
+        "ui_theme": "system",     # 外壳亮暗: system|light|dark（specs/30-数据与契约/01-配置字段.md R-06-08，2026-11-02）
     },
-    # reading_family: auto|lxgw|song|fangsong|source-han-serif|georgia|system（specs/06 R-06-09）
+    # reading_family: auto|lxgw|song|fangsong|source-han-serif|georgia|system（specs/30-数据与契约/01-配置字段.md R-06-09）
     "font": {"size": 17, "family": "Georgia", "reading_family": "auto"},
     "auto_save": True,
     "recent_files": [],
-    # TTS 语音播报（specs/09 R-09-01/06；2026-11-19）：
+    # TTS 语音播报（specs/40-功能域/03-TTS语音播报.md R-09-01/06；2026-11-19）：
     # voice/rate 非法值由 services/tts.py 回落；cache_docs 存用户手动开启缓存的文档标识。
     "tts": {"voice": "zh-CN-XiaoxiaoNeural", "rate": "+0%", "cache_docs": []},
     "session": {"open_tabs": [], "active_tab": 0},

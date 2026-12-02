@@ -99,7 +99,7 @@ def _make_preview(colors: dict) -> dict:
 # 阅读字体（2026-11-05）：唯一源；菜单、配置校验、CSS 变量都从这里取。
 READING_FONTS = [
     {'id': 'auto', 'name': '跟随模式', 'css': ''},
-    # 内置字体（specs/04 R-04-04）：族名 "LXGW WenKai App" 由 app.css @font-face
+    # 内置字体（specs/60-视觉与排版/01-主题与颜色.md R-04-04）：族名 "LXGW WenKai App" 由 app.css @font-face
     # 定义，字体文件随 assets/fonts 分发；后面的本地族名是用户已安装时的兜底。
     {'id': 'lxgw', 'name': '霞鹜文楷',
      'css': '"LXGW WenKai App", "LXGW WenKai", 霞鹜文楷, KaiTi, 楷体, serif'},

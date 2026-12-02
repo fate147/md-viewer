@@ -2,10 +2,13 @@
 # -*- coding: utf-8 -*-
 """SDD 提交闸门（commit-msg hook）。
 
-规则（2026-11-05 用户拍板）：
-- 功能/流程/契约变化：提交信息写 `Spec: 00,04`，并同时改对应 specs 与 changelog。
-- 小 bug / 重构 / 性能：写 `Spec: none`，不强制改规格。
-- `feat` 类型提交：必须列规格，写 `none` 或缺失一律拒绝。
+规则：
+- 改行为/数值/布局/字段/契约 → 提交信息写 `Spec: <层名>`，例如 `Spec: 40-功能域`；
+  多层用逗号：`Spec: 30-数据与契约,40-功能域`。
+- 纯实现/小 bug/重构/性能/打包/文档整理 → 写 `Spec: none`。
+- `feat` 类型提交必须列层名，写 `none` 或缺失一律拒绝。
+
+层名清单见 specs/README.md；新增层必须同步本文件 LAYERS。
 
 用法：commit-msg hook 会把提交信息文件路径作为 argv[1] 传入。
 """
@@ -18,6 +21,12 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+
+# 规格层级目录（与 tools/specs_check.py LAYERS 保持一致）
+LAYERS = (
+    "00-总纲", "10-架构", "20-装载与标签", "30-数据与契约",
+    "40-功能域", "50-用户流程", "60-视觉与排版", "90-机制",
+)
 
 
 def fail(msg: str) -> int:
@@ -60,25 +69,27 @@ def main(argv: list[str]) -> int:
     spec_none = (spec is None or spec.lower() in ("none", "no", "-"))
 
     if is_feat and spec_none:
-        return fail("feat 提交必须声明规格落点，例如 `Spec: 00,04`；\n"
-                    "小 bug/重构请用 fix/refactor 类型并写 `Spec: none`。")
+        return fail("feat 提交必须声明规格落点，例如 `Spec: 40-功能域`；\n"
+                    "纯实现改动请用 fix/refactor 类型并写 `Spec: none`。")
 
     if spec_none:
         return 0
 
-    # 2026-11-24：规格编号已扩到 10（09 TTS / 10 多格式），闸门同步认 00~19
-    ids = sorted(set(re.findall(r"\b(?:0[0-9]|1[0-9])\b", spec)))
-    if not ids:
-        return fail("`Spec:` 必须列出 00~07 规格编号，或写 `Spec: none`。")
+    ids = [x for x in re.split(r"[,，\s]+", spec or "") if x]
+    unknown = [x for x in ids if x not in LAYERS]
+    if unknown:
+        return fail("`Spec:` 出现未知层名：" + ", ".join(unknown) + "\n"
+                    "可用层名：" + " / ".join(LAYERS) + "\n"
+                    "不改规格请写 `Spec: none`。")
 
     changed = staged_files()
     missing = []
     for sid in ids:
-        prefix = f"specs/{sid}-"
+        prefix = f"specs/{sid}/"
         if not any(p.startswith(prefix) for p in changed):
-            missing.append(f"specs/{sid}-*.md")
-    if changed and "specs/spec-changelog.md" not in changed:
-        missing.append("specs/spec-changelog.md")
+            missing.append(f"specs/{sid}/*.md")
+    if changed and "records/changelog.md" not in changed:
+        missing.append("records/changelog.md")
     if missing:
         return fail("声明了规格但本次提交未包含：\n  - " + "\n  - ".join(missing))
 

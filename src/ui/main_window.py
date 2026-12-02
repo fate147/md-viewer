@@ -122,7 +122,7 @@ class MainWindow:
             value=bool(h.config.get("layout", {}).get("toc_visible", True)))
         vm.add_checkbutton(label="目录  Ctrl+Shift+O", variable=self._toc_var,
                            command=lambda: h.set_toc_visible(self._toc_var.get()))
-        # 目录显示模式 auto|always|never（specs/06 R-06-07，2026-11-02）
+        # 目录显示模式 auto|always|never（specs/30-数据与契约/01-配置字段.md R-06-07，2026-11-02）
         self._toc_mode_var = tk.StringVar(
             value=h.config.get("layout", {}).get("toc_mode", "auto"))
         tmm = tk.Menu(vm, tearoff=0)

@@ -45,12 +45,12 @@ class App:
         self._loaded: set[int] = set()   # JS 侧已持有内容的 tab id
         self._save_timer = None
         self._web_ready = False
-        # TTS 控制器（specs/09）：实例化轻量、不 import edge_tts（懒加载在 play 时）。
+        # TTS 控制器（specs/40-功能域/03-TTS语音播报.md）：实例化轻量、不 import edge_tts（懒加载在 play 时）。
         from services.tts import TTSController
         self.tts = TTSController()
         self._tts_poll_after = None
 
-        # 尺寸与配置必须紧跟建窗（specs/01 R-01-07 ⑤）：任何可能早到的绘制
+        # 尺寸与配置必须紧跟建窗（specs/10-架构/02-启动时序.md R-01-07 ⑤）：任何可能早到的绘制
         # 都只能发生在最终尺寸上，禁止再排在 title/icon/minsize 之后。
         from core import config as config_mod
         from core import theme as theme_mod
@@ -88,7 +88,7 @@ class App:
         self.win.apply_theme(self.theme_id)
         self.win.refresh_recent_menu(self.config.get("recent_files", []))
 
-        # 第二期：自定义外壳（去系统标题栏 + 自绘标题栏，specs/01 R-01-07）
+        # 第二期：自定义外壳（去系统标题栏 + 自绘标题栏，specs/10-架构/02-启动时序.md R-01-07）
         # 映射前先试一刀（省闪白），真正生效在映射后——Tk 映射时可能新建顶层句柄。
         self._cfg_after = None
         if self.config.get("window", {}).get("chrome", "custom") == "custom":
@@ -103,7 +103,7 @@ class App:
         self.root.after(3000, self._reveal)
 
     def _resolve_startup_geometry(self, w: dict) -> tuple[str, dict]:
-        """启动尺寸（specs/01 R-01-07）：始终普通窗口，夹到屏幕 90% 内并居中。
+        """启动尺寸（specs/10-架构/02-启动时序.md R-01-07）：始终普通窗口，夹到屏幕 90% 内并居中。
 
         旧配置若接近全屏（多为历史最大化时误存），回落默认 1200×800。
         """
@@ -217,7 +217,7 @@ class App:
             pass
 
     def _win_resize(self, edge: str) -> None:
-        """边缘/角落缩放：交系统原生 resize 循环（specs/01 R-01-07）。
+        """边缘/角落缩放：交系统原生 resize 循环（specs/10-架构/02-启动时序.md R-01-07）。
 
         旧实现是 Python 主线程轮询 GetCursorPos + SetWindowPos + root.update()，
         每帧都经过桥轮询与 Tk/WebView 重排，拖边框和拖角明显发涩；
@@ -279,13 +279,13 @@ class App:
         self.web.init_toc_visible(
             bool(self.config.get("layout", {}).get("toc_visible", True)))
         self._send_ui_meta()
-        # 先显示、后灌内容（specs/01 R-01-07 ⑥）：窗口先以最终尺寸上屏，
+        # 先显示、后灌内容（specs/10-架构/02-启动时序.md R-01-07 ⑥）：窗口先以最终尺寸上屏，
         # 大文档分块推送在已显示的窗口里填充，不再阻塞首屏。
         self._reveal()
         self._init_content()
-        self._poll_tts()        # 启动 TTS 事件轮询（specs/09 R-09-03/05）
+        self._poll_tts()        # 启动 TTS 事件轮询（specs/40-功能域/03-TTS语音播报.md R-09-03/05）
 
-    # ================================================================ TTS 轮询（specs/09）
+    # ================================================================ TTS 轮询（specs/40-功能域/03-TTS语音播报.md）
 
     def _poll_tts(self) -> None:
         """主线程轮询 TTS 事件 → 转换后下发页面播放条。仅读队列，零阻塞。"""
@@ -319,7 +319,7 @@ class App:
                 elif t == "ttsState":
                     self.web.set_tts_state({"state": ev.get("state", "idle")})
                 elif t == "ttsSkip":
-                    # 空音频块跳过（specs/09 R-09-08）：状态栏轻提示，不影响播放条
+                    # 空音频块跳过（specs/40-功能域/03-TTS语音播报.md R-09-08）：状态栏轻提示，不影响播放条
                     self.win.statusbar.set_temp(
                         f"第 {ev.get('index', '?')} 段无音频，已跳过")
                 elif t == "ttsError":
@@ -336,7 +336,7 @@ class App:
         self._tts_poll_after = self.root.after(80, self._poll_tts)
 
     def _push_tts_cache_state(self) -> None:
-        """把当前文档缓存开关态回显给播放条（specs/09 R-09-06）。"""
+        """把当前文档缓存开关态回显给播放条（specs/40-功能域/03-TTS语音播报.md R-09-06）。"""
         from actions import _doc_cache_id
         doc_id = _doc_cache_id(self)
         cfg = self.config.get("tts", {})
@@ -344,7 +344,7 @@ class App:
         self.web.set_tts_state({"state": "cacheState", "on": on})
 
     def _send_ui_meta(self) -> None:
-        """下发页面内菜单所需元数据（主题列表 + 当前状态，specs/05 R-05-12）。"""
+        """下发页面内菜单所需元数据（主题列表 + 当前状态，specs/30-数据与契约/00-桥协议.md R-05-12）。"""
         from core import theme as theme_mod
         layout = self.config.get("layout", {})
         ui_theme = layout.get("ui_theme", "system")
@@ -381,7 +381,7 @@ class App:
 
         opened = False
         for arg in sys.argv[1:]:
-            # specs/10：命令行/关联启动不再限定 .md，任意受支持类型都接
+            # specs/40-功能域/04-多格式文件查看.md：命令行/关联启动不再限定 .md，任意受支持类型都接
             if Path(arg).is_file():
                 _open_file(self, arg)
                 opened = True
@@ -397,7 +397,7 @@ class App:
                     restored_paths.append(p)
                     restored = True
             if restored:
-                # 恢复上次活动标签（2026-11-02，specs/02 R-02-08）：按实际存在文件的
+                # 恢复上次活动标签（2026-11-02，specs/20-装载与标签/01-会话恢复.md R-02-08）：按实际存在文件的
                 # 顺序解析 active_tab，越界回退 0。修前只打开不定位，停在最后一个。
                 from actions import select_tab_by_id
                 ai = s.get("active_tab", 0)
@@ -480,7 +480,7 @@ class App:
             elif t == "ttsCacheManage":
                 self.manage_tts_cache()
             elif t == "ttsChunkPlayed":
-                # 背压确认（specs/09 R-09-12）：JS 某块播放结束/出错，推进合成下一块
+                # 背压确认（specs/40-功能域/03-TTS语音播报.md R-09-12）：JS 某块播放结束/出错，推进合成下一块
                 self.tts.notify_chunk_played(ev.get("index", -1))
             elif t == "section":
                 self._on_section(ev)
@@ -513,7 +513,7 @@ class App:
                 self._win_resize(ev.get("edge") or "")
 
     def _on_section(self, ev: dict) -> None:
-        """阅读态滚动换章：刷新状态栏位置（specs/03 R-03-10 消费点之一）。"""
+        """阅读态滚动换章：刷新状态栏位置（specs/40-功能域/00-阅读渲染与长文档.md R-03-10 消费点之一）。"""
         self._section = {
             "volume": ev.get("volume") or "",
             "chapter": ev.get("chapter") or "",
@@ -522,7 +522,7 @@ class App:
         self._update_status_tail()
 
     def _on_toc_toggle(self, ev: dict) -> None:
-        """目录手动开关：记忆到配置（specs/06 R-06-07 逃生阀）。"""
+        """目录手动开关：记忆到配置（specs/30-数据与契约/01-配置字段.md R-06-07 逃生阀）。"""
         from core import config as config_mod
         visible = bool(ev.get("visible"))
         self.config.setdefault("layout", {})["toc_visible"] = visible
@@ -541,7 +541,7 @@ class App:
         self.web.set_toc_visible(bool(visible))
 
     def set_toc_mode(self, mode: str) -> None:
-        """目录显示模式 auto|always|never（菜单入口，specs/06 R-06-07）。"""
+        """目录显示模式 auto|always|never（菜单入口，specs/30-数据与契约/01-配置字段.md R-06-07）。"""
         from core import config as config_mod
         m = mode if mode in ("auto", "always", "never") else "auto"
         self.config.setdefault("layout", {})["toc_mode"] = m
@@ -571,7 +571,7 @@ class App:
         self.root.clipboard_append(text or "")
 
     def _open_external(self, path: str) -> None:
-        """用系统默认程序打开（specs/10：不渲染的类型走这条路）。"""
+        """用系统默认程序打开（specs/40-功能域/04-多格式文件查看.md：不渲染的类型走这条路）。"""
         import os
         try:
             if not path or not Path(path).exists():
@@ -680,7 +680,7 @@ class App:
 
         self.web.request_text(tab_key(tab), _got)
 
-    # ================================================================ TTS（原生菜单代理，specs/09）
+    # ================================================================ TTS（原生菜单代理，specs/40-功能域/03-TTS语音播报.md）
 
     def speak_full(self) -> None:
         from actions import speak
@@ -695,7 +695,7 @@ class App:
         tts_cache_toggle(self)
 
     def manage_tts_cache(self) -> None:
-        """缓存管理（specs/09 R-09-07）：查看占用、删单文档、清空，纯手动无自动删。"""
+        """缓存管理（specs/40-功能域/03-TTS语音播报.md R-09-07）：查看占用、删单文档、清空，纯手动无自动删。"""
         import tkinter as tk2
         from tkinter import messagebox
         from services.tts import TTSController
@@ -782,7 +782,7 @@ class App:
         self.win.statusbar.set_temp(f"排版模式：{names.get(mode, mode)}")
 
     def set_reading_font(self, font_id: str) -> None:
-        """阅读字体（specs/04 R-04-04 / specs/06 R-06-09）：菜单切换，记忆到配置。"""
+        """阅读字体（specs/60-视觉与排版/01-主题与颜色.md R-04-04 / specs/30-数据与契约/01-配置字段.md R-06-09）：菜单切换，记忆到配置。"""
         from core import config as config_mod
         from core import theme as theme_mod
         valid = {f["id"] for f in theme_mod.READING_FONTS}
@@ -807,7 +807,7 @@ class App:
         else:
             self._push_window_title("MD Viewer")
         self._update_status_tail()
-        self._push_tts_cache_state()  # 切标签/启动时回显缓存开关态（specs/09 R-09-06）
+        self._push_tts_cache_state()  # 切标签/启动时回显缓存开关态（specs/40-功能域/03-TTS语音播报.md R-09-06）
 
     def _update_stats(self, s: dict) -> None:
         self._last_stats = s
@@ -882,7 +882,7 @@ if __name__ == "__main__":
                          else EXIT_RUNTIME_BROKEN)
             _trace("runtime OK，建 Tk root")
             root = tk.Tk()
-            # specs/01 R-01-07 ④：建窗后第一件事就是隐藏 + 全透明。
+            # specs/10-架构/02-启动时序.md R-01-07 ④：建窗后第一件事就是隐藏 + 全透明。
             # 实测（10ms 采样）：Tk 在后续 title/iconbitmap 等调用之间就会把
             # 默认尺寸（约 216×239）的窗口映射上屏，晚一步 withdraw 就闪小框。
             try:

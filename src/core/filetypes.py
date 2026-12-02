@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""文件类型判定（core）：决定一个文件用哪种方式打开（specs/10）。
+"""文件类型判定（core）：决定一个文件用哪种方式打开（specs/40-功能域/04-多格式文件查看.md）。
 
 四类（v1）：
 - markdown：`.md/.markdown/.mdown` —— 沿用原渲染管线；
@@ -52,7 +52,7 @@ def detect(path: str | Path) -> str:
     if ext in IMAGE_EXTS:
         return "image"
     if ext in PDF_EXTS:
-        return "pdf"          # WebView2 内置查看器（specs/10 R-10-07）
+        return "pdf"          # WebView2 内置查看器（specs/40-功能域/04-多格式文件查看.md R-10-07）
     if ext in EBOOK_EXTS:
         return "ebook"        # epub/mobi/azw3/rtf/odt/fb2，抽取为 Markdown 后阅读（R-10-08）
     if ext in HTML_EXTS:

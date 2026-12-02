@@ -18,7 +18,7 @@ class TabState:
 
     path: Path | None = None
     encoding: str = "utf-8"
-    kind: str = "markdown"            # specs/10：markdown|text|image|binary
+    kind: str = "markdown"            # specs/40-功能域/04-多格式文件查看.md：markdown|text|image|binary
     dirty: bool = False
     cursor: tuple[int, int] = (1, 0)  # (行, 列)，1 起
     seq: int = 0                      # 跨语言主键（02 R-02-01）；0=未分配，作废后不复用

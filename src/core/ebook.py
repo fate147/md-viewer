@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""电子书抽取（core）：epub / mobi / azw3 → 带章节标题的 Markdown 文本（specs/10 R-10-08）。
+"""电子书抽取（core）：epub / mobi / azw3 → 带章节标题的 Markdown 文本（specs/40-功能域/04-多格式文件查看.md R-10-08）。
 
 只依赖标准库，不引入第三方包：
 - **epub**：`zipfile` 读 `META-INF/container.xml` → OPF → spine 顺序 → 各 XHTML 转文本；
@@ -28,7 +28,7 @@ MAX_UNPACKED = 512 * 1024 * 1024
 
 
 def _zip_read(z: "zipfile.ZipFile", name: str, budget: list) -> bytes:
-    """读一个成员，按剩余预算扣减；超限抛 EbookError（specs/10 R-10-08）。"""
+    """读一个成员，按剩余预算扣减；超限抛 EbookError（specs/40-功能域/04-多格式文件查看.md R-10-08）。"""
     info = z.getinfo(name)
     if info.file_size > budget[0]:
         raise EbookError(
