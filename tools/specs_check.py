@@ -222,6 +222,14 @@ def check_status_header() -> list[str]:
     return errs
 
 
+def entry_files() -> list[Path]:
+    """入口文档：它们也按「文件 + 小节名」指路，失效同样会误导。"""
+    cand = [ROOT / "AGENTS.md", ROOT / "README.md", ROOT / "CONTRIBUTING.md",
+            ROOT / "records" / "status.md", ROOT / "records" / "规格债台账.md",
+            ROOT / "tools" / "pack" / "README.md", SPECS / "README.md"]
+    return [p for p in cand if p.exists()]
+
+
 def check_refs() -> list[str]:
     """引用的规格文件、小节名、代码文件是否都还在。"""
     errs: list[str] = []
@@ -236,8 +244,10 @@ def check_refs() -> list[str]:
         titles[rel(sp).replace("specs/", "", 1)] = ts
     all_titles = set().union(*titles.values()) if titles else set()
 
-    PAIR = re.compile(r"`((?:\d\d-[^`/]+)/[^`]+\.md)`\s*的\s*「([^」]+)」")
-    for sp in files:
+    # 入口文档用全路径写（`specs/40-功能域/x.md`），规格内部用相对路径
+    PAIR = re.compile(r"`(?:specs/)?((?:\d\d-[^`/]+)/[^`]+\.md)`\s*的\s*「([^」]+)」")
+    BARE = re.compile(r"`(?:specs/)?((?:\d\d-[^`/]+)/[^`]+\.md)`")
+    for sp in files + entry_files():
         cur = rel(sp).replace("specs/", "", 1)
         for i, line in enumerate(
                 sp.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
@@ -248,6 +258,10 @@ def check_refs() -> list[str]:
                     errs.append(f"[R1] {rel(sp)}:{i} 引用的规格不存在：{tgt}")
                 elif name not in titles[tgt]:
                     errs.append(f"[R4] {rel(sp)}:{i} {tgt} 没有小节「{name}」")
+            # 1b) 只写了文件没写小节：文件必须存在
+            for m in BARE.finditer(line):
+                if m.group(1) not in titles:
+                    errs.append(f"[R1] {rel(sp)}:{i} 引用的规格不存在：{m.group(1)}")
             # 2) 同文件引用：见「小节名」必须在本文件里
             for m in re.finditer(r"见\s*「([^」]+)」", line):
                 name = m.group(1)

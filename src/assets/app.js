@@ -1185,7 +1185,7 @@
       if (meta.shellVars) {
         for (var sk in meta.shellVars) rootStyle.setProperty(sk, meta.shellVars[sk]);
       }
-      // 文档模式版心上限 = 屏幕宽 2/3（specs/30-数据与契约/00-桥协议.md 「外壳下行与事件」 / specs/60-视觉与排版/00-视觉总则.md）
+      // 文档模式版心上限 = 屏幕宽 2/3（specs/30-数据与契约/00-桥协议.md 「外壳下行载荷」 / specs/60-视觉与排版/00-视觉总则.md）
       if (meta.docMaxWidth) {
         rootStyle.setProperty("--doc-max-width", Math.round(meta.docMaxWidth) + "px");
       }

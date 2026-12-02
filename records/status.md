@@ -50,7 +50,7 @@
 
 ## 待确认的微小隐患
 
-- [x] `recent_files` 悬空引用已确认存在（本地配置含已删 `PRODUCT.md`、不入库的 `docs/MODULES.md`、3 条其他项目 D 盘绝对路径）。该文件被 `.gitignore` 覆盖、不入库，清理属本地动作。规则见 `specs/30-数据与契约/01-配置字段.md` 的「最近文件」。
+- [x] `recent_files` 悬空引用已确认存在（本地配置含已删 `PRODUCT.md`、不入库的 `docs/MODULES.md`、3 条其他项目 D 盘绝对路径）。该文件被 `.gitignore` 覆盖、不入库，清理属本地动作。规则见 `specs/30-数据与契约/01-配置字段.md` 的「recent_files 规则」。
 - [ ] 底层 `cm6.bundle.js` 内部 API（未逐行验证，运行时以打包产物为准）。规则见 `specs/40-功能域/00-阅读渲染与长文档.md`。
 
 ## 下一步候选（Backlog）

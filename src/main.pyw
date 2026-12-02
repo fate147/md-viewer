@@ -344,7 +344,7 @@ class App:
         self.web.set_tts_state({"state": "cacheState", "on": on})
 
     def _send_ui_meta(self) -> None:
-        """下发页面内菜单所需元数据（主题列表 + 当前状态，specs/30-数据与契约/00-桥协议.md 「外壳下行与事件」）。"""
+        """下发页面内菜单所需元数据（主题列表 + 当前状态，specs/30-数据与契约/00-桥协议.md 「外壳下行载荷」）。"""
         from core import theme as theme_mod
         layout = self.config.get("layout", {})
         ui_theme = layout.get("ui_theme", "system")

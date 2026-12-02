@@ -314,7 +314,7 @@ class WebClient(tk.Frame):
         self._call(f"window.__app.setTocMode({json.dumps(m)},"
                    f"{'true' if clear_manual else 'false'})")
 
-    # —— 应用外壳（第一期：页面内菜单/状态栏；specs/30-数据与契约/00-桥协议.md 「外壳下行与事件」）——
+    # —— 应用外壳（第一期：页面内菜单/状态栏；specs/30-数据与契约/00-桥协议.md 「外壳下行载荷」）——
     def set_status(self, payload: dict) -> None:
         self._call("window.__app.setStatus(" + json.dumps(payload, ensure_ascii=False) + ")")
 

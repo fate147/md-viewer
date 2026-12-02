@@ -453,7 +453,7 @@ def speak_stop(app) -> None:
 
 
 def tts_cache_toggle(app) -> None:
-    """切换当前文档的缓存开关（specs/40-功能域/03-TTS语音播报.md 「TTS 配置」/「缓存」）：写入 tts.cache_docs 并持久化。"""
+    """切换当前文档的缓存开关（specs/40-功能域/03-TTS语音播报.md 「缓存」）：写入 tts.cache_docs 并持久化。"""
     doc_id = _doc_cache_id(app)
     if not doc_id:
         app.win.statusbar.set_temp("当前文档不支持缓存")
