@@ -24,12 +24,12 @@
   // 阅读时没有层级感。这里按行首模式识别卷/章/节/回，阅读前提升为标题、
   // 渲染后打 data-kind 供排版、编辑器给同款行加粗（见 editor.js）。
   var NUM = "0-9一二三四五六七八九十百千两零〇";
-  // 词表（v3.1 阶段 2 / R-03-13）：扩充分卷分章 + 中文常见特殊章节。
+  // 词表（v3.1 阶段 2 / 「结构识别词表」）：扩充分卷分章 + 中文常见特殊章节。
   // 顺序有意义：volume 类先匹配，避免「楔子」被当正文。
   MDV.STRUCT_RES = [
     { re: new RegExp("^第[" + NUM + "]+\\s*[卷部]"), kind: "volume" },    // 第一卷 / 第2部
     { re: new RegExp("^第[" + NUM + "]+\\s*[章节回]"), kind: "chapter" }, // 第一章 / 第3回
-    // 开篇/收束都属「章」而非「卷」：它们跟随所在卷，不另起卷（R-03-13）。
+    // 开篇/收束都属「章」而非「卷」：它们跟随所在卷，不另起卷（「结构识别词表」）。
     // 首个卷之前出现时，由 outlineTree 归入伪卷「序」。
     { re: /^(楔子|序章|序幕|序言|引子)(\s|$|[：:·])/, kind: "chapter" },
     { re: /^(尾声|终章|后记|番外|附录|结局)(\s|$|[：:·])/, kind: "chapter" },
@@ -121,7 +121,7 @@
 
   // ---------------- 文档/书卷双排版模式（2026-10-11，2026-11-05 升级） ----------------
   // 技术文档用无缩进左对齐的无衬线排版；小说散文保持衬线缩进两端对齐。
-  // auto 判别（specs/40-功能域/01-编辑双态.md R-03-05）：
+  // auto 判别（specs/40-功能域/01-编辑双态.md 「排版模式」）：
   //   1) 有代码围栏或表格，且中文小说卷/章行 < 3 → 文档模式；
   //   2) 否则标题 ≥ 3 且列表/行内代码/链接特征足够 → 文档模式；
   //   3) 中文小说结构优先判书卷，避免误伤。
@@ -154,7 +154,7 @@
     return headings >= 3 && (lists >= 5 || inlineCode >= 4 || links >= 3);
   };
 
-  // ================= 渲染管线（v3.1 阶段 3 / specs/40-功能域/00-阅读渲染与长文档.md R-03-09）=================
+  // ================= 渲染管线（v3.1 阶段 3 / specs/40-功能域/00-阅读渲染与长文档.md 「分块渲染阈值与不变量」）=================
   // 阈值：≤ CHUNK_THRESHOLD 走全量（与 v3.0 行为完全一致，2.3MB 基线在此路径）；
   // > 阈值走分块。回滚开关：CHUNK_THRESHOLD = Infinity 即永远走全量。
   var CHUNK_THRESHOLD = 1000000;
@@ -471,7 +471,7 @@
 
     // 记录填充前的实际高度，用于校正估算
     if (blk.plain) {
-      // 纯文本块：转义后原样保留换行（specs/40-功能域/04-多格式文件查看.md R-10-02）
+      // 纯文本块：转义后原样保留换行（specs/40-功能域/04-多格式文件查看.md 「text 渲染」）
       wrap.innerHTML = "<pre class=\"plain-text" + (_plainMono ? " mono" : "")
         + "\">" + escapeHtml(blk.raw) + "</pre>";
     } else {
@@ -496,7 +496,7 @@
     _needMeasure.push(blk);
     markPrefixDirty(blk.index);   // 该块及之后的前缀和待重算（增量）
 
-    // 3.7 图片高度回填（specs/40-功能域/00-阅读渲染与长文档.md R-03-09 不变量④）：
+    // 3.7 图片高度回填（specs/40-功能域/00-阅读渲染与长文档.md 「分块渲染阈值与不变量」 不变量④）：
     // img 是异步加载的，加载后块会被撑高；若不回填，前缀和失准会让其后的章定位漂移。
     var imgs = wrap.querySelectorAll("img");
     for (var i = 0; i < imgs.length; i++) {
@@ -723,7 +723,7 @@
   };
 
   MDV.renderReader = function (text, baseDirUrl) {
-    // 02 / 03 R-03-10：切换标签必然换一份内容，旧大纲必须作废。
+    // 02 / 「大纲索引唯一数据源」：切换标签必然换一份内容，旧大纲必须作废。
     // 修前遗漏：buildOutline 只在 _outlineMeasured 为假时重建，而 outline 是
     // 模块级全局量、renderReader 从不重置 —— 切到另一个标签后目录仍显示
     // 「上一个标签」的卷章（实测：A 有 30 章，切到 5 章的 B，目录仍是 A 的）。
@@ -764,7 +764,7 @@
              tokenTypes: (b.tokens || []).map(function (t) { return t.type; }).slice(0, 12) };
   };
 
-  // ---------------- 大纲索引（v3.1 阶段 2 / specs/40-功能域/00-阅读渲染与长文档.md R-03-10） ----------------
+  // ---------------- 大纲索引（v3.1 阶段 2 / specs/40-功能域/00-阅读渲染与长文档.md 「大纲索引唯一数据源」） ----------------
   // 唯一数据源：目录侧栏、状态栏位置、章间跳转只读本索引，禁止各自重算标题。
   // 输出 [{ level, kind, text, id, blockIndex, offsetTop, chars }]
   //   kind: volume | chapter | heading ；chars = 本章/卷正文字符数
@@ -1129,7 +1129,7 @@
              volumeId: volId, chapterId: chapId };
   };
 
-  // 章间跳转（R-03-11）：落到目标章顶部，不是翻页
+  // 章间跳转（「章间跳转语义」）：落到目标章顶部，不是翻页
   MDV.jumpChapter = function (dir) {
     var list = (ensureOutline())
       .filter(function (x) { return x.kind === "chapter" || x.kind === "volume"; });
@@ -1154,7 +1154,7 @@
   // 滚到指定 id（TOC 点击）
   MDV.scrollToHeading = function (id) {
     if (_blocks.length) {
-      // 分块：先确保目标块渲染，再按 DOM 实测位置定位（R-03-11）
+      // 分块：先确保目标块渲染，再按 DOM 实测位置定位（「章间跳转语义」）
       var bi = outlineBlockIndex(id);
       if (bi < 0) return false;
       // 分段模式：目标不在当前段 → 先把目标所在段挂上来
@@ -1305,7 +1305,7 @@
 
   // 阅读 → 编辑：视口顶部最近的标题对应到编辑器行号（1 起）
   MDV.anchorLineFromReader = function (docText) {
-    // 计划 3.6（specs/40-功能域/00-阅读渲染与长文档.md R-03-09 不变量④）：分块模式下用「前缀和 + 二分」反查，
+    // 计划 3.6（specs/40-功能域/00-阅读渲染与长文档.md 「分块渲染阈值与不变量」 不变量④）：分块模式下用「前缀和 + 二分」反查，
     // 全量模式用「offsetTop 快照 + 线性」——两条路径都只做一次布局读取。
     // 旧实现在循环条件里逐个读 offsetTop，3955 标题触发 3955 次强制布局（570ms）。
     var top = readerEl.scrollTop;

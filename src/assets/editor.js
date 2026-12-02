@@ -75,7 +75,7 @@
     }
     // v3.1 修复：RangeSetBuilder.finish() 已返回 RangeSet，
     // 再包一层 Decoration.set() 会被当成可迭代对象展开 → "object is not iterable"。
-    // 该 bug 原先因首屏极少命中卷/章行而未暴露；R-03-13 扩充词表后（楔子/尾声）必然触发。
+    // 该 bug 原先因首屏极少命中卷/章行而未暴露；「结构识别词表」 扩充词表后（楔子/尾声）必然触发。
     return b.finish();
   }
 

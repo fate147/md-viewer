@@ -42,7 +42,7 @@ cp -r src/. dist-app/MDViewer/app/
 cp installer/assets/mdviewer.ico dist-app/MDViewer/app/assets/
 diff -rq src dist-app/MDViewer/app          # 必须无输出（唯一允许 mdviewer.ico）
 
-# ③ 三个闸（缺一即中止，见 specs/10-架构/01-目录分层与落点.md R-01-05；项目在 C:\Projects 非同步树，原地验证）
+# ③ 三个闸（缺一即中止，见 specs/10-架构/01-目录分层与落点.md 的「便携包落点约束」；项目在 C:\Projects 非同步树，原地验证）
 cd dist-app/MDViewer
 runtime/python.exe -B -c "import clr; print('CLR_OK')"                                            # CLR_OK
 runtime/python.exe -B -c "from tkwebview2.tkwebview2 import have_runtime; print(have_runtime())"  # True

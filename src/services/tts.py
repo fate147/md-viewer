@@ -2,13 +2,13 @@
 """TTS 核心服务（services）：edge-tts 云端神经合成 + 分块流式 + 手动缓存（F26 / specs/40-功能域/03-TTS语音播报.md）。
 
 设计纪律（specs/40-功能域/03-TTS语音播报.md）：
-- R-09-01 引擎：edge-tts（微软 Edge 朗读端点、需联网），默认音色/语速以本模块常量为唯一源。
-- R-09-02 分块：1200 字/块，按句读/段落边界切分，块序列单任务串行。
-- R-09-03 后台线程：合成在独立线程 + 独立 asyncio 事件循环；状态/进度/错误经线程安全
+- 「引擎与音色」 引擎：edge-tts（微软 Edge 朗读端点、需联网），默认音色/语速以本模块常量为唯一源。
+- 「分块与流式」 分块：1200 字/块，按句读/段落边界切分，块序列单任务串行。
+- 「后台线程纪律」 后台线程：合成在独立线程 + 独立 asyncio 事件循环；状态/进度/错误经线程安全
   queue 回传主线程（延续 web_client.py 队列收敛铁律），绝不占 Tk 主线程。
-- R-09-06/07 缓存：默认关、按文档显式开启；键 = 音色+语速+块文本哈希；无自动删除。
-- R-09-08 失败：429/403 指数退避 + jitter 重试（上限 4），错误落盘 + 事件上抛，不静默。
-- R-09-09 性能：edge_tts 懒加载（点播放才 import），未朗读态零开销。
+- 「缓存」/07 缓存：默认关、按文档显式开启；键 = 音色+语速+块文本哈希；无自动删除。
+- 「失败与降级」 失败：429/403 指数退避 + jitter 重试（上限 4），错误落盘 + 事件上抛，不静默。
+- 「性能不回归」 性能：edge_tts 懒加载（点播放才 import），未朗读态零开销。
 
 本模块不接 UI、不碰桥：主线程在 Tk after 轮询器里 drain() 本服务的事件，再经
 web_client.set_tts_state 下发给页面（Phase 3 接线）。本模块零 Tk 依赖（services 层硬约束）。
@@ -27,7 +27,7 @@ import time
 import traceback
 from pathlib import Path
 
-# —— 常量（specs/40-功能域/03-TTS语音播报.md R-09-01/02/08；取值唯一源）——
+# —— 常量（specs/40-功能域/03-TTS语音播报.md 「引擎与音色」/02/08；取值唯一源）——
 DEFAULT_VOICE = "zh-CN-XiaoxiaoNeural"
 DEFAULT_RATE = "+0%"             # edge-tts 格式：如 "-10%" / "+20%"
 CHUNK_CHARS = 1200               # 每块字数（约 8 分钟音频，卡在服务端 10 分钟上限内）
@@ -47,7 +47,7 @@ VOICES: dict[str, str] = {
 
 
 def normalize_voice(value: str | None) -> str:
-    """合法音色返回原值，否则回落默认（R-09-01）。"""
+    """合法音色返回原值，否则回落默认（「引擎与音色」）。"""
     return value if value in VOICES else DEFAULT_VOICE
 
 
@@ -59,7 +59,7 @@ def normalize_rate(value: str | None) -> str:
     return value if isinstance(value, str) and _RATE_RE.match(value) else DEFAULT_RATE
 
 
-# —— 分块（R-09-02）：按句读/段落边界切，尽量贴近 CHUNK_CHARS 但不切断句子 ——
+# —— 分块（「分块与流式」）：按句读/段落边界切，尽量贴近 CHUNK_CHARS 但不切断句子 ——
 # 句末标点（中英文），块优先在标点后断开；超长无标点段落按硬上限切。
 _BOUNDARY_RE = re.compile(r"(?<=[。！？!?；;\n])")
 
@@ -97,7 +97,7 @@ def split_text(text: str, max_chars: int = CHUNK_CHARS) -> list[str]:
     return out
 
 
-# —— 缓存路径与键（R-09-06/07；目录用 %LOCALAPPDATA% 拼接，仓库内无绝对路径 D-04）——
+# —— 缓存路径与键（「缓存」/07；目录用 %LOCALAPPDATA% 拼接，仓库内无绝对路径 D-04）——
 def cache_root() -> Path:
     """缓存根目录：优先 %LOCALAPPDATA%，缺失时回落用户主目录下的 .mdviewer（运行时，非仓库）。"""
     base = os.environ.get("LOCALAPPDATA")
@@ -150,8 +150,8 @@ class TTSController:
         self._thread: threading.Thread | None = None
         self._loop = None
         self._busy = False
-        self._fatal_errored = False   # 本轮是否发过致命错误（R-09-11）
-        # 背压（R-09-12）：每块播放确认。_play_evt 在收到确认或停止时置位，
+        self._fatal_errored = False   # 本轮是否发过致命错误（「错误态不被停止态覆盖」）
+        # 背压（「背压门控」）：每块播放确认。_play_evt 在收到确认或停止时置位，
         # _played_lock 保护 _played 集合（主线程写、合成线程读）。
         self._play_evt = threading.Event()
         self._played: set[int] = set()
@@ -167,7 +167,7 @@ class TTSController:
         """启动朗读。text 必须是已去标记的纯文本（由 actions.speak 处理）。
 
         cache_enabled=False 时用临时目录放音频、播完可清理；True 时按文档键落缓存。
-        已有任务在跑返回 False（单任务串行，R-09-02）。
+        已有任务在跑返回 False（单任务串行，「分块与流式」）。
         """
         if self._busy:
             return False
@@ -206,10 +206,10 @@ class TTSController:
     def stop(self) -> None:
         self._stop_evt.set()
         self._pause_evt.clear()
-        self._play_evt.set()   # 唤醒正在等待播放确认的合成线程（R-09-12）
+        self._play_evt.set()   # 唤醒正在等待播放确认的合成线程（「背压门控」）
 
     def notify_chunk_played(self, index: int) -> None:
-        """JS 上报某块音频播放结束/出错（R-09-12 背压确认）。主线程调用。"""
+        """JS 上报某块音频播放结束/出错（「背压门控」 背压确认）。主线程调用。"""
         with self._played_lock:
             self._played.add(index)
         self._play_evt.set()
@@ -224,7 +224,7 @@ class TTSController:
                 break
         return items
 
-    # ---------- 缓存管理（R-09-07）：只查看/删除，无自动 LRU ----------
+    # ---------- 缓存管理（「缓存管理」）：只查看/删除，无自动 LRU ----------
     @staticmethod
     def cache_manifest_path() -> Path:
         return cache_root() / "manifest.json"
@@ -314,7 +314,7 @@ class TTSController:
 
     # ---------- 后台线程 ----------
     def _emit(self, ev: dict) -> None:
-        # 致命错误置标志：finally 不再发 stopped，避免覆盖错误态（R-09-11）
+        # 致命错误置标志：finally 不再发 stopped，避免覆盖错误态（「错误态不被停止态覆盖」）
         if ev.get("type") == "ttsError" and ev.get("fatal"):
             self._fatal_errored = True
         self._q.put(ev)
@@ -330,14 +330,14 @@ class TTSController:
             self._emit({"type": "ttsError", "message": str(exc), "fatal": True})
         finally:
             self._busy = False
-            # 致命错误时保留错误态（JS error 分支显示文案），不再发 stopped 覆盖（R-09-11）
+            # 致命错误时保留错误态（JS error 分支显示文案），不再发 stopped 覆盖（「错误态不被停止态覆盖」）
             if not self._fatal_errored:
                 self._emit({"type": "ttsState", "state": "stopped"})
 
     async def _async_synth(self, blocks: list[str], voice: str, rate: str,
                            cache_enabled: bool, doc_id: str | None) -> None:
         import asyncio
-        # 懒加载（R-09-09）：到这里才 import edge_tts
+        # 懒加载（「性能不回归」）：到这里才 import edge_tts
         import edge_tts  # noqa: F401  （异常由 _thread_main 兜底落盘）
 
         total = len(blocks)
@@ -365,7 +365,7 @@ class TTSController:
         skipped = 0
         try:
             for i, text in enumerate(blocks):
-                # 暂停闸门（R-09-03：不阻塞主线程，仅在该协程内等待）
+                # 暂停闸门（「后台线程纪律」：不阻塞主线程，仅在该协程内等待）
                 while self._pause_evt.is_set() and not self._stop_evt.is_set():
                     await asyncio.sleep(0.05)
                 if self._stop_evt.is_set():
@@ -388,7 +388,7 @@ class TTSController:
                         skipped += 1
                         _log_error(f"第 {i + 1}/{total} 块空音频，已跳过（voice={voice}）")
                         self._emit({"type": "ttsSkip", "index": i + 1, "total": total})
-                        continue  # 跳过该块，继续后续（R-09-08）
+                        continue  # 跳过该块，继续后续（「失败与降级」）
 
                 if cache_enabled and key not in doc_rec["hashes"]:
                     doc_rec["hashes"].append(key)  # 命中旧块也补登索引，保证 manifest 完整
@@ -398,13 +398,13 @@ class TTSController:
                             "path": str(live_path), "cached": cached})
                 self._emit({"type": "ttsProgress", "index": i + 1, "total": total,
                             "percent": int((i + 1) * 100 / total)})
-                # 背压（R-09-12）：等这块真正播完再合成下一块，避免 ttsDone 提前清理
+                # 背压（「背压门控」）：等这块真正播完再合成下一块，避免 ttsDone 提前清理
                 await self._await_played(i)
 
             if cache_enabled and doc_id:
                 self._save_manifest(mf)
             if skipped == total:
-                # 全部块均空音频：整篇等于没播，提示用户（R-09-08）
+                # 全部块均空音频：整篇等于没播，提示用户（「失败与降级」）
                 self._emit({"type": "ttsError",
                             "message": "全部段落均无音频，播放失败（可换音色重试）",
                             "fatal": True})
@@ -417,9 +417,9 @@ class TTSController:
 
     async def _synth_one(self, edge_tts, text: str, voice: str, rate: str,
                          out_path: Path) -> str:
-        """合成单块：指数退避 + jitter 重试（R-09-08）。
+        """合成单块：指数退避 + jitter 重试（「失败与降级」）。
 
-        返回三态（由调用方决定如何上抛，R-09-08/R-09-11）：
+        返回三态（由调用方决定如何上抛，「失败与降级」/「错误态不被停止态覆盖」）：
         - "ok"    成功
         - "skip"  空音频类失败（NoAudioReceived / 0 字节）——非致命，跳过该块
         - "fatal" 其他端点错误（429/403/网络等）重试耗尽——致命
@@ -446,7 +446,7 @@ class TTSController:
             except Exception as exc:
                 last = f"{type(exc).__name__}: {exc}"
                 _log_error(f"合成失败 attempt={attempt}/{MAX_RETRIES} voice={voice}: {last}")
-                # 空音频类错误：非致命，重试耗尽后跳过该块（R-09-08）
+                # 空音频类错误：非致命，重试耗尽后跳过该块（「失败与降级」）
                 empty_audio = ("NoAudioReceived" in last or "空音频" in last)
                 if attempt == MAX_RETRIES:
                     return "skip" if empty_audio else "fatal"
@@ -456,7 +456,7 @@ class TTSController:
 
 
     async def _await_played(self, index: int) -> None:
-        """背压门控（R-09-12）：等待 JS 确认第 index 块播放结束，才继续合成下一块。
+        """背压门控（「背压门控」）：等待 JS 确认第 index 块播放结束，才继续合成下一块。
 
         用 asyncio.sleep 轮询，不阻塞事件循环；stop 或确认到达即返回；15 分钟
         兜底超时（单块音频最多约 8 分钟）防止 JS 未回传导致永久卡死。

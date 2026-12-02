@@ -3,7 +3,7 @@
 
 css_vars() 是前端（assets/app.css）颜色变量的唯一数据源：ui 层把它经桥
 推给页面 setTheme()，编辑层与阅读层同吃一套变量，主题切换瞬时生效。
-代码高亮唯一实现是 highlight.js（R-04-05），本模块不参与高亮配色。
+代码高亮唯一实现是 highlight.js（「禁止写死色值」），本模块不参与高亮配色。
 """
 
 from __future__ import annotations
@@ -99,7 +99,7 @@ def _make_preview(colors: dict) -> dict:
 # 阅读字体（2026-11-05）：唯一源；菜单、配置校验、CSS 变量都从这里取。
 READING_FONTS = [
     {'id': 'auto', 'name': '跟随模式', 'css': ''},
-    # 内置字体（specs/60-视觉与排版/01-主题与颜色.md R-04-04）：族名 "LXGW WenKai App" 由 app.css @font-face
+    # 内置字体（specs/60-视觉与排版/01-主题与颜色.md 「字号与阅读字体」）：族名 "LXGW WenKai App" 由 app.css @font-face
     # 定义，字体文件随 assets/fonts 分发；后面的本地族名是用户已安装时的兜底。
     {'id': 'lxgw', 'name': '霞鹜文楷',
      'css': '"LXGW WenKai App", "LXGW WenKai", 霞鹜文楷, KaiTi, 楷体, serif'},

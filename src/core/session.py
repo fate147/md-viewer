@@ -21,7 +21,7 @@ class TabState:
     kind: str = "markdown"            # specs/40-功能域/04-多格式文件查看.md：markdown|text|image|binary
     dirty: bool = False
     cursor: tuple[int, int] = (1, 0)  # (行, 列)，1 起
-    seq: int = 0                      # 跨语言主键（02 R-02-01）；0=未分配，作废后不复用
+    seq: int = 0                      # 跨语言主键（「跨语言主键：`tab_seq`」）；0=未分配，作废后不复用
     # 编辑缓冲不在此处——由浏览器前端 assets/app.js 的 state.docs 持有
 
     @property
@@ -30,7 +30,7 @@ class TabState:
 
 
 def tab_key(tab: TabState) -> int:
-    """标签的跨语言主键出口（02 R-02-01）。
+    """标签的跨语言主键出口（「跨语言主键：`tab_seq`」）。
 
     桥上所有标签标识符、`app.js` 的 `state.docs` 键都必须是本函数返回值。
     业务代码禁止直接写 `id(tab)` 或 `tab.seq`——切换主键实现只改这里，
@@ -71,7 +71,7 @@ class Session:
     # ---------------- 增删改 ----------------
 
     def _alloc_seq(self) -> int:
-        """分配新的 tab_seq（02 R-02-01：只增不减、永不复用）。"""
+        """分配新的 tab_seq（「跨语言主键：`tab_seq`」：只增不减、永不复用）。"""
         self._next_seq += 1
         return self._next_seq
 

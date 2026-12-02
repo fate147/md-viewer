@@ -29,7 +29,7 @@ def open_file(app, path: str) -> None:
     kind = filetypes.detect(p)
     text, enc, note = "", "utf-8", ""
     if kind == "ebook":
-        # specs/40-功能域/04-多格式文件查看.md R-10-08：电子书/RTF/ODT/FB2 抽取成 Markdown 再交给阅读层（只读）
+        # specs/40-功能域/04-多格式文件查看.md 「ebook 渲染」：电子书/RTF/ODT/FB2 抽取成 Markdown 再交给阅读层（只读）
         from core import ebook
         try:
             text = ebook.extract(path)
@@ -203,7 +203,7 @@ def close_tab_by_id(app, tab_id: int, force: bool = False) -> None:
 
 
 def _do_close(app, idx: int) -> None:
-    """关闭标签（02 R-02-02 顺序，禁止颠倒）。
+    """关闭标签（「双源真相对齐与关闭时序」 顺序，禁止颠倒）。
 
     ① 记下 tab_seq；
     ② 先把「新标签列表」推给 JS，令其按列表差集删除 state.docs[tab_seq]
@@ -283,7 +283,7 @@ def _quit_step(app, remaining: list[session.TabState]) -> None:
 
 
 def _finish_quit(app) -> None:
-    # TTS：先停后台线程 + 取消轮询，再销毁窗口（specs/40-功能域/03-TTS语音播报.md R-09-03）
+    # TTS：先停后台线程 + 取消轮询，再销毁窗口（specs/40-功能域/03-TTS语音播报.md 「后台线程纪律」）
     try:
         app.tts.stop()
         if getattr(app, "_tts_poll_after", None):
@@ -316,7 +316,7 @@ def _save_recent(app) -> None:
 
 
 def _save_layout(app) -> None:
-    """窗口状态记忆：只保存正常尺寸，最大化尺寸不落盘（specs/10-架构/02-启动时序.md R-01-07）。"""
+    """窗口状态记忆：只保存正常尺寸，最大化尺寸不落盘（specs/10-架构/02-启动时序.md 「窗口外壳与自绘标题栏」）。"""
     try:
         w = app.config.setdefault("window", {})
         normal = getattr(app, "_normal_geo", None)
@@ -390,7 +390,7 @@ def _tts_config(app) -> dict:
 
 
 def _doc_cache_id(app) -> str | None:
-    """当前文档的缓存标识：有 path 用绝对路径，无 path 用 tab_seq（specs/40-功能域/03-TTS语音播报.md R-09-06）。"""
+    """当前文档的缓存标识：有 path 用绝对路径，无 path 用 tab_seq（specs/40-功能域/03-TTS语音播报.md 「缓存」）。"""
     tab = app.sess.active()
     if not tab:
         return None
@@ -398,9 +398,9 @@ def _doc_cache_id(app) -> str | None:
 
 
 def speak(app, scope: str = "full", sel_text: str | None = None) -> None:
-    """朗读（specs/40-功能域/03-TTS语音播报.md R-09-04）：选中文字用事件带来的 sel_text；全文走 request_text 异步拉取。
+    """朗读（specs/40-功能域/03-TTS语音播报.md 「朗读文本来源」）：选中文字用事件带来的 sel_text；全文走 request_text 异步拉取。
 
-    - 纯文本转换统一经 services.plain_text.to_plain_text（R-07-03 唯一规则）。
+    - 纯文本转换统一经 services.plain_text.to_plain_text（「纯文本规则唯一」 唯一规则）。
     - 文本为空或取回 None 不启动，状态栏提示。
     """
     from services import tts as tts_mod
@@ -431,7 +431,7 @@ def speak(app, scope: str = "full", sel_text: str | None = None) -> None:
 
 
 def _start_tts(app, tts_mod, plain: str) -> None:
-    """调控制器启动朗读（音色/语速/缓存标记来自配置，specs/40-功能域/03-TTS语音播报.md R-09-01/06）。"""
+    """调控制器启动朗读（音色/语速/缓存标记来自配置，specs/40-功能域/03-TTS语音播报.md 「引擎与音色」/06）。"""
     cfg = _tts_config(app)
     doc_id = _doc_cache_id(app)
     cache_docs = cfg.get("cache_docs") or []
@@ -448,12 +448,12 @@ def _start_tts(app, tts_mod, plain: str) -> None:
 
 
 def speak_stop(app) -> None:
-    """停止朗读（specs/40-功能域/03-TTS语音播报.md R-09-03）：仅置停止事件，不阻塞主线程。"""
+    """停止朗读（specs/40-功能域/03-TTS语音播报.md 「后台线程纪律」）：仅置停止事件，不阻塞主线程。"""
     app.tts.stop()
 
 
 def tts_cache_toggle(app) -> None:
-    """切换当前文档的缓存开关（specs/40-功能域/03-TTS语音播报.md R-06-10/R-09-06）：写入 tts.cache_docs 并持久化。"""
+    """切换当前文档的缓存开关（specs/40-功能域/03-TTS语音播报.md 「TTS 配置」/「缓存」）：写入 tts.cache_docs 并持久化。"""
     doc_id = _doc_cache_id(app)
     if not doc_id:
         app.win.statusbar.set_temp("当前文档不支持缓存")

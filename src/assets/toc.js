@@ -1,7 +1,7 @@
 // 目录侧栏（toc.js）：卷/章树渲染 + 点击跳转 + 滚动同步高亮。
-// 数据唯一来源 = reader.js 的 MDV.outlineTree()（specs/40-功能域/00-阅读渲染与长文档.md R-03-10）：
+// 数据唯一来源 = reader.js 的 MDV.outlineTree()（specs/40-功能域/00-阅读渲染与长文档.md 「大纲索引唯一数据源」）：
 // 本文件不解析标题、不重算 slug，只消费索引。
-// 显示策略（specs/30-数据与契约/01-配置字段.md R-06-07）：toc_mode=auto → 书卷显示、文档隐藏；
+// 显示策略（specs/30-数据与契约/01-配置字段.md 「目录侧栏配置」）：toc_mode=auto → 书卷显示、文档隐藏；
 // 用户手动切换后不被下一次 auto 判定覆盖（逃生阀）。
 (function () {
   "use strict";
@@ -11,7 +11,7 @@
   var emptyEl = null;     // #toc-empty
   var visible = false;
   var manual = null;      // 用户手动覆盖三态：true=显示(粘性) / false=隐藏(仅当前模式) / null=无覆盖
-  var tocMode = "auto";   // auto|always|never（Python 经 setTocMode 下发，specs/30-数据与契约/01-配置字段.md R-06-07）
+  var tocMode = "auto";   // auto|always|never（Python 经 setTocMode 下发，specs/30-数据与契约/01-配置字段.md 「目录侧栏配置」）
   var configHide = false; // 配置里显式 toc_visible=false（无手动覆盖时持久关闭，直到用户再次切换）
   var _lastDocMode = null; // 上次排版模式（doc=true/book=false），用于「手动隐藏仅当前模式」复位
   var _rows = [];      // 扁平化行（卷/章）
@@ -35,7 +35,7 @@
   // 实测 3955 项整表重建 234ms，窗口化后为个位数毫秒。
   var TOC_MAX_ITEMS = 200;     // 超过此数启用窗口化（计划原值 200）
   var TOC_ROW_H = 36;          // 单行高度（2026-11-05 对齐 .toc-item: 36px 固定高）
-  var DOC_TOC_MIN = 6;         // 文档模式自动显示目录的大纲条目阈值（specs/30-数据与契约/01-配置字段.md R-06-07）
+  var DOC_TOC_MIN = 6;         // 文档模式自动显示目录的大纲条目阈值（specs/30-数据与契约/01-配置字段.md 「目录侧栏配置」）
   var _userScrolledAt = 0;     // 用户最近一次手动滚目录的时间戳
   var USER_GRACE_MS = 1200;    // 此窗口内不因正文滚动而强行把目录拉回
 
@@ -123,7 +123,7 @@
     return n;
   }
 
-  // 是否应显示（手动三态 > toc_mode(always/never) > auto，specs/30-数据与契约/01-配置字段.md R-06-07）
+  // 是否应显示（手动三态 > toc_mode(always/never) > auto，specs/30-数据与契约/01-配置字段.md 「目录侧栏配置」）
   function shouldShow(isDocMode) {
     if (manual !== null) return manual;   // 手动覆盖优先（显示粘性 / 隐藏仅当前模式）
     if (tocMode === "always") return true;
@@ -140,7 +140,7 @@
   // 由 app.js 在每次渲染 / 切换排版模式后调用
   MDV.refreshToc = function (isDocMode) {
     if (!el) return;
-    // 手动「隐藏」只作用于当前排版模式：模式切换（doc↔book）时复位为无覆盖（R-06-07）
+    // 手动「隐藏」只作用于当前排版模式：模式切换（doc↔book）时复位为无覆盖（「目录侧栏配置」）
     if (_lastDocMode !== null && _lastDocMode !== isDocMode && manual === false) {
       manual = null;
       saveManual(null);
@@ -154,7 +154,7 @@
     syncActive();
   };
 
-  // 下行入口（specs/30-数据与契约/00-桥协议.md R-05-11）：只承载显示/隐藏状态
+  // 下行入口（specs/30-数据与契约/00-桥协议.md 「目录下行方法」）：只承载显示/隐藏状态
   // 启动初始化（2026-11-02）：只设「给定初始状态」，**不写 manual**。
   // 修前 defect：启动时下发 toc_visible=true 会走 setTocVisible(true)，
   // 把 manual 置 true 并写 localStorage —— 而 manual=true 会让 shouldShow()
@@ -172,7 +172,7 @@
     return show;
   };
 
-  // 下发目录显示模式 auto|always|never（2026-11-02，specs/30-数据与契约/01-配置字段.md R-06-07）
+  // 下发目录显示模式 auto|always|never（2026-11-02，specs/30-数据与契约/01-配置字段.md 「目录侧栏配置」）
   // clearManual=true 用于「用户从菜单选择模式」：清除 manual/configHide 覆盖，使所选模式立即生效；
   // 启动下发用 false（保留 localStorage 里的手动偏好）。
   MDV.setTocMode = function (mode, clearManual) {

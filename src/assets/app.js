@@ -38,7 +38,7 @@
     pending: "",           // 分块接收缓冲
     events: [],
     statsStale: true,
-    renderedRev: { id: null, rev: -1 }, // 阅读区 DOM 当前归属（单值，03 R-03-03）
+    renderedRev: { id: null, rev: -1 }, // 阅读区 DOM 当前归属（单值，「阅读层渲染归属」）
   };
 
   // 滚动换章时轻量通知 Python（复用 events 通道，不新增桥方法）
@@ -76,7 +76,7 @@
   function docText(id) {
     var d = state.docs.get(id);
     if (!d) return "";
-    // specs/40-功能域/00-阅读渲染与长文档.md R-03-16：大文档不建 EditorState，文本权威退回原始字符串
+    // specs/40-功能域/00-阅读渲染与长文档.md 「大文档文本权威与按需编辑态」：大文档不建 EditorState，文本权威退回原始字符串
     return d.st ? d.st.doc.toString() : (d.raw || "");
   }
 
@@ -86,7 +86,7 @@
     return d.st ? d.st.doc.length : (d.raw || "").length;
   }
 
-  // 大文档按需建编辑态（R-03-16）：真正要编辑时才为整篇建 EditorState
+  // 大文档按需建编辑态（「大文档文本权威与按需编辑态」）：真正要编辑时才为整篇建 EditorState
   function ensureState(d) {
     if (d && !d.st) d.st = MDV.stateFromDoc(d.raw || "");
     return d ? d.st : null;
@@ -105,13 +105,13 @@
     updateModeChip();
   }
 
-  // 超大书卷禁止进编辑态（specs/40-功能域/00-阅读渲染与长文档.md R-03-14，2026-11-02）
+  // 超大书卷禁止进编辑态（specs/40-功能域/00-阅读渲染与长文档.md 「超大书卷禁止进入编辑态」，2026-11-02）
   // 实测：776K 字符小说切到编辑态，第二次要 636ms —— CodeMirror 首次真正
   // 布局全部 10690 行的固有开销（锚点 2ms、setState 1ms，均已排除）。
   // 小说模式下编辑需求低，直接拒绝比卡 0.6 秒更好。
   var F2_EDIT_MAX_CHARS = 200000;
-  // 绝对上限（specs/40-功能域/00-阅读渲染与长文档.md R-03-14，2026-11-24）：任何排版模式都拒绝。
-  // R-03-16 之后大文档平时不建 EditorState，若文档模式下放行，按一次 F2
+  // 绝对上限（specs/40-功能域/00-阅读渲染与长文档.md 「超大书卷禁止进入编辑态」，2026-11-24）：任何排版模式都拒绝。
+  // 「大文档文本权威与按需编辑态」 之后大文档平时不建 EditorState，若文档模式下放行，按一次 F2
   // 就要为 300 万字符以上建状态 —— 8M 字符实测线性外推是秒级卡死。
   var F2_EDIT_HARD_CHARS = 3000000;
 
@@ -125,21 +125,21 @@
     return !isDocModeNow();
   }
 
-  // 统一「进入编辑态」入口：F2/菜单/查找替换等所有入口都必须过 R-03-14 守卫，
+  // 统一「进入编辑态」入口：F2/菜单/查找替换等所有入口都必须过 「超大书卷禁止进入编辑态」 守卫，
   // 禁止个别入口直接 setMode("editor") 绕过超大书卷限制（2026-11-02 修 BUG-1：
   // 修前 runCmd("find") 走 setMode("editor") 绕过守卫，776K 小说 Ctrl+F 实测卡 ~875ms）。
   function enterEditor() {
     var d0 = state.docs.get(state.activeId);
     if (!d0 || (d0.kind !== "markdown" && d0.kind !== "text")) {
       pushEvent({ type: "toast", text: "该文件类型不支持编辑" });
-      return false;                        // specs/40-功能域/04-多格式文件查看.md R-10-05
+      return false;                        // specs/40-功能域/04-多格式文件查看.md 「编辑与写盘护栏」
     }
     if (tooLargeForEditor()) {
       pushEvent({ type: "toast", text: "文档过大，暂不支持编辑（" +
         Math.round(docLength(state.activeId) / 10000) + " 万字）" });
       return false;
     }
-    ensureState(state.docs.get(state.activeId));   // R-03-16：此时才建编辑态
+    ensureState(state.docs.get(state.activeId));   // 「大文档文本权威与按需编辑态」：此时才建编辑态
     setMode("editor");
     return true;
   }
@@ -149,7 +149,7 @@
     if (state.mode === "reader" &&
         (!d0 || (d0.kind !== "markdown" && d0.kind !== "text"))) {
       pushEvent({ type: "toast", text: "该文件类型不支持编辑" });
-      return;                              // specs/40-功能域/04-多格式文件查看.md R-10-05
+      return;                              // specs/40-功能域/04-多格式文件查看.md 「编辑与写盘护栏」
     }
     if (state.mode === "reader" && tooLargeForEditor()) {
       pushEvent({ type: "toast", text: "文档过大，暂不支持编辑（" +
@@ -179,7 +179,7 @@
         renderActiveReader();
       }
     } else {
-      // R-03-16：大文档的 EditorState 是进编辑态的这一刻才建的，必须装进视图
+      // 「大文档文本权威与按需编辑态」：大文档的 EditorState 是进编辑态的这一刻才建的，必须装进视图
       MDV.view.setState(ensureState(d));
       var text2 = docText(state.activeId);
       var line = MDV.anchorLineFromReader(text2);
@@ -195,7 +195,7 @@
     state.mode = mode;
   }
 
-  // ---------------- 阅读区渲染归属（03 R-03-03） ----------------
+  // ---------------- 阅读区渲染归属（「阅读层渲染归属」） ----------------
   // 阅读区全局只有一份 DOM，渲染别的标签会覆盖它——所以「谁在显示」必须记在
   // 「区」上（单值），不能记在「标签」上（per-tab Map 会留下假账）。
   function readerShows(id, rev) {
@@ -220,9 +220,9 @@
     } else {
       applyReadingClass();
       var text = docText(state.activeId);
-      // specs/40-功能域/04-多格式文件查看.md R-10-02：text 走纯文本渲染，markdown 走原管线
+      // specs/40-功能域/04-多格式文件查看.md 「text 渲染」：text 走纯文本渲染，markdown 走原管线
       if (kind === "text") {
-        // 代码/配置用等宽；.txt/.log 这类正文用正文字体（specs/40-功能域/04-多格式文件查看.md R-10-02）
+        // 代码/配置用等宽；.txt/.log 这类正文用正文字体（specs/40-功能域/04-多格式文件查看.md 「text 渲染」）
         var codeLike = CODELIKE_EXT.test(d.name || "");
         MDV.renderPlain(text, d.baseDir, { mono: codeLike });
       }
@@ -235,7 +235,7 @@
     var textKind = (kind === "markdown" || kind === "text" || kind === "ebook");
     var docMode = (kind === "markdown") && isDocModeNow();
     if (textKind) {
-      // 渲染后目录随绘制更新（R-03-10：大纲唯一来源）
+      // 渲染后目录随绘制更新（「大纲索引唯一数据源」：大纲唯一来源）
       MDV.refreshToc(docMode);
       requestAnimationFrame(function () {
         MDV.remeasureOutline();
@@ -246,7 +246,7 @@
     }
   }
 
-  // ---- 图片 / 二进制视图（specs/40-功能域/04-多格式文件查看.md R-10-03/R-10-04）----
+  // ---- 图片 / 二进制视图（specs/40-功能域/04-多格式文件查看.md 「image 渲染」/「binary 不渲染」）----
   function humanSize(n) {
     n = +n || 0;
     if (n >= 1048576) return (n / 1048576).toFixed(1) + " MB";
@@ -261,7 +261,7 @@
     var img = document.createElement("img");
     img.alt = d.name || "";
     img.title = d.name || "";
-    // 图裂了不能只留白：换成提示卡 + 系统打开（specs/40-功能域/04-多格式文件查看.md R-10-03 增补）
+    // 图裂了不能只留白：换成提示卡 + 系统打开（specs/40-功能域/04-多格式文件查看.md 「image 渲染」 增补）
     img.addEventListener("error", function () {
       renderBinaryDoc({
         name: d.name, size: d.size, path: d.path,
@@ -273,7 +273,7 @@
     readerEl.appendChild(wrap);
   }
 
-  // PDF：页面内 iframe 交给 WebView2 内置查看器（specs/40-功能域/04-多格式文件查看.md R-10-07，2026-11-24 实测可用）
+  // PDF：页面内 iframe 交给 WebView2 内置查看器（specs/40-功能域/04-多格式文件查看.md 「pdf 渲染」，2026-11-24 实测可用）
   function renderPdfDoc(d) {
     readerEl.innerHTML = "";
     var wrap = document.createElement("div");
@@ -286,7 +286,7 @@
     readerEl.appendChild(wrap);
   }
 
-  // HTML：页面内 iframe 直接渲染（specs/40-功能域/04-多格式文件查看.md R-10-07 同族，只读）
+  // HTML：页面内 iframe 直接渲染（specs/40-功能域/04-多格式文件查看.md 「pdf 渲染」 同族，只读）
   function renderHtmlDoc(d) {
     readerEl.innerHTML = "";
     var wrap = document.createElement("div");
@@ -337,8 +337,8 @@
     var meta = state.pendingMeta || {};
     var kind = meta.kind || "markdown";
     var editable = kind === "markdown" || kind === "text";
-    // specs/40-功能域/00-阅读渲染与长文档.md R-03-16：大文档不建 EditorState —— >F2_EDIT_MAX_CHARS 的文本本来
-    // 就不许编辑（R-03-14），建了纯属白付秒级时间与几十 MB 内存；文本留在 raw。
+    // specs/40-功能域/00-阅读渲染与长文档.md 「大文档文本权威与按需编辑态」：大文档不建 EditorState —— >F2_EDIT_MAX_CHARS 的文本本来
+    // 就不许编辑（「超大书卷禁止进入编辑态」），建了纯属白付秒级时间与几十 MB 内存；文本留在 raw。
     // specs/40-功能域/04-多格式文件查看.md：图片/二进制不产生文本，也不建编辑态。
     var st = (editable && raw.length <= F2_EDIT_MAX_CHARS) ? MDV.stateFromDoc(raw) : null;
     var d = {
@@ -389,7 +389,7 @@
     if (state.readingMode === "doc") doc = true;
     else if (state.readingMode === "auto") {
       var d = state.docs.get(state.activeId);
-      // 判别结果按标签缓存（R-03-16）：全文逐行正则只跑一次
+      // 判别结果按标签缓存（「大文档文本权威与按需编辑态」）：全文逐行正则只跑一次
       if (d && d.docMode === undefined) {
         d.docMode = MDV.detectDocMode(docText(state.activeId));
       }
@@ -419,7 +419,7 @@
     }
   };
 
-  // 手动显示/隐藏目录（写 localStorage 逃生阀，见 specs/30-数据与契约/01-配置字段.md R-06-07）
+  // 手动显示/隐藏目录（写 localStorage 逃生阀，见 specs/30-数据与契约/01-配置字段.md 「目录侧栏配置」）
   MDV.toggleToc = function () {
     var on = !MDV.isTocVisible();
     var sec = MDV.currentSection ? MDV.currentSection() : null;
@@ -427,7 +427,7 @@
     MDV.setTocVisible(on);
     pushEvent({ type: "tocToggle", visible: on });
     // 位置保锚：列宽变化后正文换行，像素 scrollTop 不再对应原内容——
-    // 切换后用 MDV.scrollToHeading 回到同一标题（specs/40-功能域/01-编辑双态.md R-03-03 语义延伸）。
+    // 切换后用 MDV.scrollToHeading 回到同一标题（specs/40-功能域/01-编辑双态.md 「阅读层渲染归属」 语义延伸）。
     if (anchorId) {
       requestAnimationFrame(function () { MDV.scrollToHeading(anchorId); });
     }
@@ -462,7 +462,7 @@
         pushEvent({ type: "clipboardGet" });
         break;
       case "find":
-        // 统一守卫：超大书卷拒绝进入编辑态直接打开搜索（R-03-14 / 2026-11-02）
+        // 统一守卫：超大书卷拒绝进入编辑态直接打开搜索（「超大书卷禁止进入编辑态」 / 2026-11-02）
         if (state.mode !== "editor" && !enterEditor()) break;
         C.openSearchPanel(v);
         break;
@@ -633,7 +633,7 @@
     MDV.view.scrollDOM.scrollTop = d.editorScroll;
     state.statsStale = true;
     swapVisibility(state.mode);
-    // 切标签必改 DOM 归属：阅读区只有一份，必须按新标签重渲（03 R-03-03）
+    // 切标签必改 DOM 归属：阅读区只有一份，必须按新标签重渲（「阅读层渲染归属」）
     if (state.mode === "reader") {
       renderActiveReader();
       readerEl.scrollTop = d.readerScroll;   // 恢复该标签自己的阅读位置，不串到上一个
@@ -703,7 +703,7 @@
     };
   }
 
-  // 全文计数（一次；缓存到 d.stats，specs/40-功能域/00-阅读渲染与长文档.md R-03-16）
+  // 全文计数（一次；缓存到 d.stats，specs/40-功能域/00-阅读渲染与长文档.md 「大文档文本权威与按需编辑态」）
   function countText(s) {
     var cjk = (s.match(/[\u2e80-\u9fff\uf900-\ufaff]/g) || []).length;
     var latin = (s.replace(/[\u2e80-\u9fff\uf900-\ufaff]/g, " ")
@@ -787,9 +787,9 @@
     }, ms || 2000);
   };
 
-  // ================= TTS 播放条（specs/40-功能域/03-TTS语音播报.md R-09-05/R-09-10）=================
-  // 页面只呈现状态与播放音频；合成/分块/缓存全在 Python 后台线程（R-09-03）。
-  // chunk 事件带虚拟 host URL，入队流式播放（边合成边播，R-09-02）。
+  // ================= TTS 播放条（specs/40-功能域/03-TTS语音播报.md 「播放控件」/「桥协议登记与下行通道」）=================
+  // 页面只呈现状态与播放音频；合成/分块/缓存全在 Python 后台线程（「后台线程纪律」）。
+  // chunk 事件带虚拟 host URL，入队流式播放（边合成边播，「分块与流式」）。
   var ttsbarEl = document.getElementById("ttsbar");
   var ttsPauseBtn = document.getElementById("tts-pause");
   var ttsCacheBtn = document.getElementById("tts-cache");
@@ -812,7 +812,7 @@
     ttsPlaying = false; ttsPaused = false;
     if (ttsPauseBtn) ttsPauseBtn.textContent = "\u275A\u275A";
   }
-  // 一块播完（或出错）：先回传确认让后端推进下一块合成，再播队列下一块（R-09-12）
+  // 一块播完（或出错）：先回传确认让后端推进下一块合成，再播队列下一块（「背压门控」）
   function ttsOnPlayEnded() {
     var done = ttsCurIndex;
     ttsCurIndex = -1;
@@ -844,7 +844,7 @@
     var s = p.state;
     if (s === "playing") {
       ttsShow(); ttsPaused = false;
-      // 新一轮播放：清除上一次的错误文案（R-09-11）
+      // 新一轮播放：清除上一次的错误文案（「错误态不被停止态覆盖」）
       if (ttsProgressEl) ttsProgressEl.textContent = "";
       if (ttsPauseBtn) ttsPauseBtn.textContent = "\u275A\u275A";
       // 恢复播放（resume 与首播同发 playing）：若当前音频处于暂停则续播
@@ -880,7 +880,7 @@
     }
     if (s === "done" || s === "stopped" || s === "idle" || s === "error") {
       if (s === "error") {
-        // 保留播放条显示错误文案，但清空音频队列/元素，避免下次 playing 误续旧音频（R-09-11）
+        // 保留播放条显示错误文案，但清空音频队列/元素，避免下次 playing 误续旧音频（「错误态不被停止态覆盖」）
         ttsQueue = [];
         ttsCurIndex = -1;
         if (ttsAudio) {
@@ -1181,15 +1181,15 @@
     if (meta) {
       for (var k in meta) uiMeta[k] = meta[k];
       var rootStyle = document.documentElement.style;
-      // 外壳色板由 Python theme.py shell_vars() 下发（specs/60-视觉与排版/01-主题与颜色.md R-04-07）
+      // 外壳色板由 Python theme.py shell_vars() 下发（specs/60-视觉与排版/01-主题与颜色.md 「系统主题跟随与外壳 token」）
       if (meta.shellVars) {
         for (var sk in meta.shellVars) rootStyle.setProperty(sk, meta.shellVars[sk]);
       }
-      // 文档模式版心上限 = 屏幕宽 2/3（specs/30-数据与契约/00-桥协议.md R-05-12 / specs/60-视觉与排版/00-视觉总则.md）
+      // 文档模式版心上限 = 屏幕宽 2/3（specs/30-数据与契约/00-桥协议.md 「外壳下行与事件」 / specs/60-视觉与排版/00-视觉总则.md）
       if (meta.docMaxWidth) {
         rootStyle.setProperty("--doc-max-width", Math.round(meta.docMaxWidth) + "px");
       }
-      // 阅读字体（specs/60-视觉与排版/01-主题与颜色.md R-04-04）：auto 时移除变量，交回书卷/文档默认字体栈
+      // 阅读字体（specs/60-视觉与排版/01-主题与颜色.md 「字号与阅读字体」）：auto 时移除变量，交回书卷/文档默认字体栈
       if (meta.readingFontCss) rootStyle.setProperty("--reading-font", meta.readingFontCss);
       else rootStyle.removeProperty("--reading-font");
     }
@@ -1200,7 +1200,7 @@
     updateModeChip();
   };
 
-  // ---- 窗口控制（第二期：自绘标题栏，specs/10-架构/02-启动时序.md R-01-07）----
+  // ---- 窗口控制（第二期：自绘标题栏，specs/10-架构/02-启动时序.md 「窗口外壳与自绘标题栏」）----
   var winTitleEl = document.getElementById("win-title");
   var _winMin = document.getElementById("win-min");
   var _winMax = document.getElementById("win-max");
@@ -1222,7 +1222,7 @@
   });
   MDV.setWindowTitle = function (t) { if (winTitleEl) winTitleEl.textContent = t || "MD Viewer"; };
 
-  // 边缘/角落缩放把手 → 通知 Python 程序化缩放（无边框窗口，specs/10-架构/02-启动时序.md R-01-07）
+  // 边缘/角落缩放把手 → 通知 Python 程序化缩放（无边框窗口，specs/10-架构/02-启动时序.md 「窗口外壳与自绘标题栏」）
   Array.prototype.forEach.call(document.querySelectorAll(".rz"), function (el) {
     el.addEventListener("mousedown", function (e) {
       e.preventDefault();

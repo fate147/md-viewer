@@ -62,17 +62,6 @@ FEATURE_SYMBOLS: dict[str, list[tuple[str, str]]] = {
     ],
 }
 
-# 规则编号 → 迁移状态判定所需的代码符号
-RULE_SYMBOLS: dict[str, tuple[str, str]] = {
-    "R-03-09": ("src/assets/reader.js", "renderChunked"),
-    "R-03-10": ("src/assets/reader.js", "MDV.buildOutline"),
-    "R-03-11": ("src/assets/reader.js", "MDV.jumpChapter"),
-    "R-03-12": ("src/assets/app.css", "line-break: strict"),
-    "R-03-13": ("src/assets/reader.js", "STRUCT_RES"),
-    "R-06-07": ("src/assets/toc.js", "MDV.setTocVisible"),
-    "R-05-11": ("src/ui/web_client.py", "set_toc_visible"),
-}
-
 # 规格正文的流水特征（机制文档本身在讲「禁止写什么」，豁免）
 FLOW_WORDS = re.compile(r"20\d\d-\d\d-\d\d|\b实测\b|本轮|复测|迁移状态|已同步|未同步|✅|⏳|修前|修后")
 FLOW_EXEMPT = {"90-机制/00-SDD自维护机制.md"}
@@ -133,22 +122,6 @@ def check_features() -> list[str]:
         elif "未做" in status and present:
             hit = ", ".join(f"{s}（{r}）" for r, s in present)
             errs.append(f"[A] {fid} 标「未做」但代码已实现 {hit} —— 规格过时")
-    return errs
-
-
-def check_pending_rules() -> list[str]:
-    errs: list[str] = []
-    texts = {rel(p): p.read_text(encoding="utf-8", errors="replace") for p in spec_files()}
-    for rid, (code_rel, sym) in RULE_SYMBOLS.items():
-        src = read(code_rel)
-        if src is None or sym not in src:
-            continue
-        for f, t in texts.items():
-            idx = t.find(f"**{rid}**")
-            if idx < 0:
-                continue
-            if re.search(r"迁移状态[^\n]{0,20}未同步", t[idx:idx + 2000]):
-                errs.append(f"[B] {rid} 标「未同步」但代码已实现 {sym!r}（{code_rel}）—— {f}")
     return errs
 
 
@@ -250,30 +223,36 @@ def check_status_header() -> list[str]:
 
 
 def check_refs() -> list[str]:
-    """引用的规格文件、R 编号、代码文件是否都还在。"""
+    """引用的规格文件、小节名、代码文件是否都还在。"""
     errs: list[str] = []
     files = spec_files()
-    all_text = "\n".join(
-        p.read_text(encoding="utf-8", errors="replace") for p in files)
-
-    known_rules = set(re.findall(r"^#{2,3} (R-\d\d-\d\d)", all_text, re.M))
-
-    # 1) 规格之间的相对路径引用
+    titles: dict[str, set[str]] = {}
     for sp in files:
+        ts = set()
+        for line in sp.read_text(encoding="utf-8", errors="replace").splitlines():
+            m = re.match(r"^#{2,4}\s+(.+?)\s*$", line)
+            if m:
+                ts.add(m.group(1).strip().strip("*"))
+        titles[rel(sp).replace("specs/", "", 1)] = ts
+    all_titles = set().union(*titles.values()) if titles else set()
+
+    PAIR = re.compile(r"`((?:\d\d-[^`/]+)/[^`]+\.md)`\s*的\s*「([^」]+)」")
+    for sp in files:
+        cur = rel(sp).replace("specs/", "", 1)
         for i, line in enumerate(
                 sp.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
-            for m in re.finditer(r"`((?:\d\d-[^`/]+)/[^`]+\.md)`", line):
-                target = SPECS / m.group(1)
-                if not target.exists():
-                    errs.append(f"[R1] {rel(sp)}:{i} 引用的规格不存在：{m.group(1)}")
-
-    # 2) 引用的 R 编号是否存在
-    for sp in files:
-        for i, line in enumerate(
-                sp.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
-            for rid in set(re.findall(r"R-\d\d-\d\d", line)):
-                if rid not in known_rules:
-                    errs.append(f"[R2] {rel(sp)}:{i} 引用的规则未定义：{rid}")
+            # 1) 跨文件引用：文件存在 + 小节名真在对方文件里
+            for m in PAIR.finditer(line):
+                tgt, name = m.group(1), m.group(2)
+                if tgt not in titles:
+                    errs.append(f"[R1] {rel(sp)}:{i} 引用的规格不存在：{tgt}")
+                elif name not in titles[tgt]:
+                    errs.append(f"[R4] {rel(sp)}:{i} {tgt} 没有小节「{name}」")
+            # 2) 同文件引用：见「小节名」必须在本文件里
+            for m in re.finditer(r"见\s*「([^」]+)」", line):
+                name = m.group(1)
+                if name not in titles[cur] and name not in all_titles:
+                    errs.append(f"[R4] {rel(sp)}:{i} 引用了不存在的小节「{name}」")
 
     # 3) 引用的代码文件是否存在
     CODE = re.compile(r"`([A-Za-z0-9_][\w./-]*\.(?:pyw?|js|css|html|cs|iss))`")
@@ -301,7 +280,7 @@ def _out(s: str) -> None:
 
 def main() -> int:
     hard = check_single_current() + check_status_header()
-    soft = (check_features() + check_pending_rules() + check_status_doc()
+    soft = (check_features() + check_status_doc()
             + check_no_line_refs() + check_changelog_unique() + check_flow_words()
             + check_refs())
 

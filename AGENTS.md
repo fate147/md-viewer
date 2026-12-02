@@ -146,7 +146,7 @@
 
 **禁止写 `文件:行号`** —— 行号随重构漂移，会让规格「看着对、实则错」。`tools/specs_check.py` 会对规格里的 `文件:行号` 报警。
 
-引用另一份规格写相对路径，例如 `40-功能域/00-阅读渲染与长文档.md` R-03-09。
+引用另一份规格写「文件 + 小节名」，例如 `40-功能域/00-阅读渲染与长文档.md` 的「分块渲染阈值与不变量」。同文件内写「见「小节名」」。
 
 （注意：**排查报告**里写 `文件:行号` 是对的，那是定位现场；只有**规格**不允许。）
 
@@ -171,7 +171,7 @@
 
 **D-01 · 启动检测不得吞异常**
 能力检测（`webview_available()` 等）禁止裸 `except Exception: return False`。检测失败必须落盘 `md-viewer-error.log`（异常类型 + str + traceback），并区分「能力缺失」与「检测过程本身失败」——两者提示文案与退出码都必须不同。`pythonw` / `winexe` 无控制台，**落盘是唯一可观测通道**。
-依据：`specs/10-架构/02-启动时序.md` R-01-06；`web_client.py` `webview_available`；`main.pyw` `_guarded`。
+依据：`specs/10-架构/02-启动时序.md` 的「启动期能力检测必须报真话」；`web_client.py` `webview_available`；`main.pyw` `_guarded`。
 
 **D-02 · 启动器缺依赖不得静默退出**
 `md-launcher.cs` 找不到 `runtime\pythonw.exe` 或 `app\main.pyw` 时必须给出可见错误（MessageBox + 非 0 退出码），禁止 `return` 静默退场。退出码 1=缺运行时、2=缺程序文件、3=调起失败，三种文案分别给出缺失路径（用 user32 的 `MessageBoxW` 以免 csc 额外 `/r` 引用）。
@@ -181,7 +181,7 @@ A 级快验同步（`cp -r src/. dist-app/MDViewer/app/`）后必须跑 `diff -r
 
 **D-04 · 仓库内禁止出现绝对路径**
 所有入库文件（代码 / 文档 / 脚本 / 配置模板）不得出现本机绝对路径或用户名。统一写法：用户目录 `%USERPROFILE%`（bash 用 `~/`）、本地程序目录 `%LOCALAPPDATA%`；**测试/截图/临时产物统一写项目内 `tmp/`（gitignored）**；仓库内一律相对路径。新增或修改文件后自查 `C:\Users\` / `C:/Users/` / `D:\` 是否零命中。
-依据：`specs/10-架构/01-目录分层与落点.md` R-01-05。
+依据：`specs/10-架构/01-目录分层与落点.md` 的「便携包落点约束」与「仓库纪律」。
 
 ---
 

@@ -58,7 +58,7 @@ run.bat
 
 - 仅 Windows（依赖 WebView2 + .NET Framework 4.6.2+）
 - **不要把程序放在 Documents / OneDrive 等同步目录下运行** —— .NET 的
-  `Assembly.LoadFrom` 在这些目录会失败（见 `specs/10-架构/01-目录分层与落点.md` R-01-05）
+  `Assembly.LoadFrom` 在这些目录会失败（见 `specs/10-架构/01-目录分层与落点.md` 的「便携包落点约束」）
 - 会话恢复上限 8 个；运行时标签数量不额外截断；不做插件、不做云同步
 
 ## 架构方法：规格驱动开发（SDD）
@@ -74,7 +74,7 @@ run.bat
 
 1. [`AGENTS.md`](AGENTS.md) —— 四条铁律、变更分类、分发与诊断纪律 D-01~D-04
 2. [`specs/README.md`](specs/README.md) —— 目录地图与四条硬规矩
-3. [`specs/`](specs/) —— 八层规格，每份由若干 `R-xx-xx` 规则条目组成
+3. [`specs/`](specs/) —— 八层规格，每份按「这个东西做什么」分节写成说明
 4. `src/` —— 此时再看代码，每条实现都能对上一条规则
 
 ### 规格分层

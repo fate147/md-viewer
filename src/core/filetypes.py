@@ -52,11 +52,11 @@ def detect(path: str | Path) -> str:
     if ext in IMAGE_EXTS:
         return "image"
     if ext in PDF_EXTS:
-        return "pdf"          # WebView2 内置查看器（specs/40-功能域/04-多格式文件查看.md R-10-07）
+        return "pdf"          # WebView2 内置查看器（specs/40-功能域/04-多格式文件查看.md 「pdf 渲染」）
     if ext in EBOOK_EXTS:
-        return "ebook"        # epub/mobi/azw3/rtf/odt/fb2，抽取为 Markdown 后阅读（R-10-08）
+        return "ebook"        # epub/mobi/azw3/rtf/odt/fb2，抽取为 Markdown 后阅读（「ebook 渲染」）
     if ext in HTML_EXTS:
-        return "html"         # 页面内 iframe 直接渲染（R-10-07 同族）
+        return "html"         # 页面内 iframe 直接渲染（「pdf 渲染」 同族）
     if ext in MARKDOWN_EXTS:
         return "markdown"
     try:

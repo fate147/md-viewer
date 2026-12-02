@@ -194,7 +194,7 @@ class WebClient(tk.Frame):
             self._url_loaded = False
 
     def set_background(self, color_hex: str) -> None:
-        """同步 WebView2 控件底色 + Tk 宿主底色（specs/10-架构/02-启动时序.md R-01-07 首帧主题）。
+        """同步 WebView2 控件底色 + Tk 宿主底色（specs/10-架构/02-启动时序.md 「窗口外壳与自绘标题栏」 首帧主题）。
 
         tkwebview2 建控件时传的 background_color 只有 transparent=True 才生效，
         控件实际是 WinForms 默认白底；不显式设 DefaultBackgroundColor，深色
@@ -301,11 +301,11 @@ class WebClient(tk.Frame):
             f"window.__app.initTocVisible({'true' if default_visible else 'false'})")
 
     def set_toc_visible(self, visible: bool) -> None:
-        """用户手动切换目录显示（specs/30-数据与契约/00-桥协议.md R-05-11）：只传状态，不传大纲数据。"""
+        """用户手动切换目录显示（specs/30-数据与契约/00-桥协议.md 「目录下行方法」）：只传状态，不传大纲数据。"""
         self._call(f"window.__app.setTocVisible({'true' if visible else 'false'})")
 
     def set_toc_mode(self, mode: str, clear_manual: bool = False) -> None:
-        """下发目录显示模式 auto|always|never（specs/30-数据与契约/01-配置字段.md R-06-07，2026-11-02）。
+        """下发目录显示模式 auto|always|never（specs/30-数据与契约/01-配置字段.md 「目录侧栏配置」，2026-11-02）。
 
         clear_manual=True 用于菜单入口：清除用户手动覆盖，令所选模式立即生效；
         启动下发用默认 False，保留 localStorage 的手动偏好。
@@ -314,7 +314,7 @@ class WebClient(tk.Frame):
         self._call(f"window.__app.setTocMode({json.dumps(m)},"
                    f"{'true' if clear_manual else 'false'})")
 
-    # —— 应用外壳（第一期：页面内菜单/状态栏；specs/30-数据与契约/00-桥协议.md R-05-12）——
+    # —— 应用外壳（第一期：页面内菜单/状态栏；specs/30-数据与契约/00-桥协议.md 「外壳下行与事件」）——
     def set_status(self, payload: dict) -> None:
         self._call("window.__app.setStatus(" + json.dumps(payload, ensure_ascii=False) + ")")
 
@@ -328,10 +328,10 @@ class WebClient(tk.Frame):
         self._call("window.__app.setWindowTitle(" + json.dumps(text, ensure_ascii=False) + ")")
 
     def set_tts_state(self, payload: dict) -> None:
-        """TTS 播放状态 → 页面播放条（specs/40-功能域/03-TTS语音播报.md R-09-05/R-09-10，2026-11-19）。
+        """TTS 播放状态 → 页面播放条（specs/40-功能域/03-TTS语音播报.md 「播放控件」/「桥协议登记与下行通道」，2026-11-19）。
 
         payload 由主线程从 TTSController.drain() 的事件转换；经既有 evaluate_js
-        通道发往 window.__app.setTtsState（延续 R-05-09 禁旁路）。
+        通道发往 window.__app.setTtsState（延续 「禁止旁路通道」 禁旁路）。
         """
         self._call("window.__app.setTtsState(" + json.dumps(payload, ensure_ascii=False) + ")")
 
@@ -341,7 +341,7 @@ class WebClient(tk.Frame):
     def open_doc(self, tab_id: int, name: str, base_dir: str | None,
                  kind: str = "markdown", src: str = "", path: str = "",
                  size: int = 0, note: str = "") -> None:
-        """装载文档头（specs/30-数据与契约/00-桥协议.md R-05-13）：kind 决定页面用哪种视图渲染。"""
+        """装载文档头（specs/30-数据与契约/00-桥协议.md 「多格式装载字段」）：kind 决定页面用哪种视图渲染。"""
         meta = {"name": name, "baseDir": dir_file_url(base_dir), "kind": kind,
                 "src": src, "path": path, "size": int(size), "note": note}
         self._call(f"window.__app.openDoc({tab_id},{json.dumps(meta, ensure_ascii=False)})")
@@ -525,8 +525,8 @@ class WebClient(tk.Frame):
         if core is None or self._core is not None:
             return
         self._core = core
-        self._map_asset_fonts(core)      # 内置字体目录映射（specs/60-视觉与排版/01-主题与颜色.md R-04-04）
-        self._map_tts_cache(core)        # TTS 音频缓存目录映射（specs/40-功能域/03-TTS语音播报.md R-09-10）
+        self._map_asset_fonts(core)      # 内置字体目录映射（specs/60-视觉与排版/01-主题与颜色.md 「字号与阅读字体」）
+        self._map_tts_cache(core)        # TTS 音频缓存目录映射（specs/40-功能域/03-TTS语音播报.md 「桥协议登记与下行通道」）
         self._apply_default_bg()         # 初始化完成后重申主题底色
         self._install_nav_guard(core)
         if not self._ready_left:
@@ -635,13 +635,13 @@ class WebClient(tk.Frame):
             pass
 
 
-# 启动失败退出码（01 R-01-06③）：区分「没装」与「装了但装配坏」，便于日志归因
+# 启动失败退出码（「启动期能力检测必须报真话」③）：区分「没装」与「装了但装配坏」，便于日志归因
 EXIT_NO_WEBVIEW2 = 2      # WebView2 Runtime 未安装（或 .NET Framework < 4.6.2）
 EXIT_RUNTIME_BROKEN = 3   # 已安装，但 CLR / pythonnet 装配失败
 
 
 def webview_available() -> tuple:
-    """探测 WebView2 可用性（01 R-01-06）。
+    """探测 WebView2 可用性（「启动期能力检测必须报真话」）。
 
     返回 ``(ok, reason, detail)``：
       - ``(True,  "ok",      "")``            可用
