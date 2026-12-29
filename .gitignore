@@ -25,6 +25,8 @@ _dbg-*.pyc
 # PyInstaller 路线已判死（见 specs/01 R-01-05），以下保留以防误生成
 dist/
 build/
+bin/
+obj/
 *.spec.bak
 md-viewer/
 *.pdb

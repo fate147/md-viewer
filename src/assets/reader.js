@@ -71,6 +71,7 @@
     // 修前只要 100MB 里有任何一行以 "# " 开头，整篇章行都不提升 ——
     // 目录里有 9,838 个章，正文里一个标题都渲染不出来，TOC 跳转也就落空。
     var structSeen = false;
+    var titleIndex = -1;
     var firstContent = true;   // 书名只考虑文件首个内容行（前后无需空行）
     var out = [];
     var inFence = false;
@@ -88,7 +89,7 @@
       var prevBlank = k === 0 || lines[k - 1].trim() === "";
       var nextLine = k === lines.length - 1 ? "" : lines[k + 1].trim();
       var nextIsStruct = !!structKind(nextLine);
-      var nextBlank = nextLine === "" || !nextIsStruct;
+      var nextBlank = !nextIsStruct || (kind === "volume" && structKind(nextLine) === "chapter");
       // 章行常常紧跟正文、前面没有空行。放宽为：prevBlank 或 行本身很短（≤24 字）
       var promote = kind && nextBlank && (prevBlank || t.length <= 24);
       if (promote) {
@@ -103,21 +104,24 @@
       }
       if (firstContent) {
         // 已有 markdown 标题的文档不再造「书名」，避免与作者自己的 h1 重复
-        if (!hasMdHeading && !structSeen && t.length <= 30) {
-          out.push("# " + t);
-          out.push("");
-        } else {
-          out.push(raw);
-        }
+        if (!hasMdHeading && MDV.possibleTitle(t)) titleIndex = out.length;
+        out.push(raw);
         firstContent = false;
         continue;
       }
       out.push(raw);
     }
+    if (structSeen && titleIndex >= 0) out[titleIndex] = "# " + out[titleIndex].trim() + "\n";
     return out.join("\n");
   }
 
-  MDV.initReader = function (el) { readerEl = el; };
+  MDV.initReader = function (el) {
+    readerEl = el;
+    // 内置字体异步就绪时更新高度，防止长篇记录沿用回退字体的定位数据。
+    document.fonts.addEventListener("loadingdone", function () {
+      if (readerEl.clientHeight && _renderedBlocks.size) MDV.measureTypography();
+    });
+  };
 
   // ---------------- 文档/书卷双排版模式（2026-10-11，2026-11-05 升级） ----------------
   // 技术文档用无缩进左对齐的无衬线排版；小说散文保持衬线缩进两端对齐。
@@ -213,6 +217,7 @@
       }
     }
     wrapTables(root);
+    MDV.decorateProse(root);
   }
 
   // 代码高亮 + 复制按钮：按块执行，块级去重（不变量①）
@@ -299,37 +304,6 @@
     return Math.round(lines * _calib.charPx);
   }
 
-  function _recalibrate() {
-    var sumChar = 0, sumH = 0, n = 0;
-    for (var i = 0; i < _blocks.length; i++) {
-      var b = _blocks[i];
-      if (!b.rendered || !b.el) continue;
-      var h = b.el.getBoundingClientRect().height;
-      var len = (b.raw || "").length;
-      if (h > 0 && len > 40) { sumChar += len; sumH += h; n++; }
-    }
-    if (n >= 3 && sumChar > 0) {
-      var perCharLine = sumH / sumChar;
-      var per = perCharLine * 36;      // 折算成「每行像素」
-      // 校准值变化不足 1% 时不动占位高度：避免每帧给上千个占位写 style（不变量⑥）
-      if (per > 8 && per < 120 &&
-          Math.abs(per - _calib.charPx) / _calib.charPx > 0.01) {
-        _calib.charPx = per;
-      }
-    }
-    var touched = false;
-    for (var j = 0; j < _blocks.length; j++) {
-      if (_blocks[j].rendered) continue;
-      var nh = _estHeightFor(_blocks[j]);
-      if (Math.abs(nh - _blocks[j].estHeight) > 4) {
-        _blocks[j].estHeight = nh;
-        if (_blocks[j].el) _blocks[j].el.style.height = nh + "px";
-        touched = true;
-      }
-    }
-    if (touched) _prefixDirty = 0;     // 估算高度整体变化：前缀和从头重算
-  }
-
   // 超长块切分（不变量⑤）：空行 → 行 → 句末标点 → 安全码点硬切，四级降级。
   // 修前：找不到 "\n\n" 就 return [block, null]，中文小说（段间无空行）因此
   // 整章一个块、4000 字符护栏完全失效（2026-11-24 实测 97,308 块/滚不动）。
@@ -374,6 +348,7 @@
 
   // ---- 高度前缀和：位置换算的唯一依据（不变量④）----
   var _blocks = [];
+  var _renderedBlocks = new Set();
   var _prefix = [];      // _prefix[i] = 前 i 块累计高度（绝对值，跨段有效）
   var _prefixDirty = 0;  // 从该下标起需要重算（不变量⑥：增量而非全表重建）
   var _needMeasure = [];  // 已渲染待测块的队列（禁止每帧全表扫描 _blocks）
@@ -471,9 +446,20 @@
 
     // 记录填充前的实际高度，用于校正估算
     if (blk.plain) {
-      // 纯文本块：转义后原样保留换行（specs/40-功能域/04-多格式文件查看.md 「text 渲染」）
-      wrap.innerHTML = "<pre class=\"plain-text" + (_plainMono ? " mono" : "")
-        + "\">" + escapeHtml(blk.raw) + "</pre>";
+      var pre = document.createElement("pre");
+      pre.className = "plain-text";
+      var counts = Object.create(null);
+      if (blk.index && !blk.continued) {
+        var last = _blocks[blk.index - 1].raw.trimEnd().split("\n").pop();
+        blk.afterHeading = !!structKind(last.trim());
+        blk.afterBlank = /\n[ \t\r]*\n$/.test(_blocks[blk.index - 1].raw);
+      }
+      MDV.fillPlainBlock(pre, blk, function (text) {
+        var base = slug(text);
+        var dup = counts[base] = (counts[base] || 0) + 1;
+        return base + "-b" + blk.index + (dup > 1 ? "-" + (dup - 1) : "");
+      });
+      wrap.replaceChildren(pre);
     } else {
       try {
         wrap.innerHTML = marked.parser(blk.tokens);
@@ -488,8 +474,8 @@
       enhanceBlock(wrap);
     }
     blk.rendered = true;
+    _renderedBlocks.add(blk);
 
-    _blockMapStamp = -1;   // 块渲染后 DOM 归属变化，映射需重建
 
     // 真实高度要等下一帧布局完成才准确；先入待测队列，由 measureRendered() 回填。
     blk._needMeasure = true;
@@ -520,13 +506,14 @@
   function measureRendered() {
     if (!_needMeasure.length) return false;
     var changed = false;
-    var keep = [];
+    var keep = [], chars = 0, height = 0;
     for (var k = 0; k < _needMeasure.length; k++) {
       var b = _needMeasure[k];
       if (!b || !b._needMeasure || !b.el) continue;
       var h = b.el.getBoundingClientRect().height;
       if (h > 0) {
         b._h = h;
+        if (b.raw.length > 40) { chars += b.raw.length; height += h; }
         b._needMeasure = false;
         markPrefixDirty(b.index);
         changed = true;
@@ -535,27 +522,60 @@
       }
     }
     _needMeasure = keep;
+    // 仅用本帧测量的块估算后续文档，不重写屏外占位。
+    var next = chars ? height * 36 / chars : 0;
+    if (next > 8 && next < 120) _calib.charPx = next;
     return changed;
   }
+
+  MDV.measureTypography = function () {
+    if (_blocks.length) {
+      for (var block of _renderedBlocks) {
+        if (!block.rendered || !block.el || block._needMeasure) continue;
+        block._needMeasure = true;
+        _needMeasure.push(block);
+      }
+      if (measureRendered()) rebuildPrefix();
+      scheduleRender();
+    }
+    MDV.remeasureOutline();
+  };
 
   function scheduleRender() {
     if (_renderRaf) return;
     _renderRaf = requestAnimationFrame(function () {
       _renderRaf = 0;
-      if (measureRendered()) {
-        _recalibrate();
-        rebuildPrefix();
-      }
+      if (measureRendered()) rebuildPrefix();
       renderWindow();
     });
   }
 
   // ---- 全量路径：与 v3.0 完全一致 ----
   var _fullText = "";   // 全量模式下的原文（供 buildRawOffsetsFor 用）
+  // 有界缓存仅保存解析结果，不保留 DOM、坐标或大纲。
+  var parsed = new Map(), cacheSize = 0, cacheLimit = 4000000;
+  MDV.dropParseCache = function (doc) {
+    var value = parsed.get(doc);
+    if (value) { cacheSize -= value.size; parsed.delete(doc); }
+  };
+
   function renderFull(text, baseDirUrl) {
-    marked.use({ gfm: true, breaks: true });
-    _fullText = promoteStructuredHeadings(text || "");
-    readerEl.innerHTML = marked.parse(_fullText);
+    var doc = MDV.readerDocument && MDV.readerDocument();
+    var entry = doc && parsed.get(doc);
+    if (!entry || entry.rev !== doc.rev) {
+      var source = promoteStructuredHeadings(text || "");
+      var html = marked.parse(source, { gfm: true, breaks: true });
+      entry = { rev: doc && doc.rev, source: source, html: html, size: source.length + html.length };
+    }
+    if (doc && entry.size <= cacheLimit) {
+      MDV.dropParseCache(doc);
+      while (parsed.size >= 3 || cacheSize + entry.size > cacheLimit)
+        MDV.dropParseCache(parsed.keys().next().value);
+      parsed.set(doc, entry);
+      cacheSize += entry.size;
+    }
+    _fullText = entry.source;
+    readerEl.innerHTML = entry.html;
     _slugUsed = {};
     decorateBlock(readerEl, baseDirUrl);
     // 首屏同步高亮（后续块的补高亮交给滚动监听）
@@ -601,6 +621,7 @@
 
   // ---- 分段挂载：只把 [start,end) 的占位放进 DOM（超长文本必备）----
   function buildSegmentDom(start, end) {
+    _renderedBlocks.clear();
     _segStart = start;
     _segEnd = end;
     // 段外块的 DOM 引用一律作废，否则会往已卸载的节点里渲染
@@ -662,20 +683,11 @@
     } else {
       buildSegmentDom(0, _blocks.length);
     }
-    // 首屏渲染完，下一帧（布局已稳定）统一测量已渲染块的真实高度并重建前缀
-    requestAnimationFrame(function () {
-      if (measureRendered()) { _recalibrate(); rebuildPrefix(); }
-    });
+    scheduleRender();
     if (!readerEl._chunkBound) {
       readerEl.addEventListener("scroll", scheduleRender, { passive: true });
       readerEl._chunkBound = true;
     }
-  }
-
-  // ---- 纯文本路径（specs/40-功能域/04-多格式文件查看.md：.txt/源码/日志等不做 markdown 解析）----
-  function escapeHtml(s) {
-    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;")
-                    .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
 
   // 按行边界切块（复用分块/前缀和/分段机制，超长 .txt 也能滚到底）
@@ -685,10 +697,13 @@
     while (i < n) {
       var end = Math.min(n, i + BLOCK_MAX_RAW);
       if (end < n) {
-        var nl = text.lastIndexOf("\n", end);
-        if (nl > i) end = nl + 1;
+        var nl = text.slice(i, end).lastIndexOf("\n");
+        if (nl >= 0) end = i + nl + 1;
+        else if (/[\uD800-\uDBFF]/.test(text.charAt(end - 1)) ||
+                 (text.charAt(end - 1) === "\r" && text.charAt(end) === "\n")) end--;
       }
       blocks.push({ tokens: [], raw: text.slice(i, end), lastType: "paragraph",
+                    continued: i > 0 && text[i-1] !== "\n",
                     plain: true, rendered: false, el: null, index: blocks.length });
       i = end;
     }
@@ -696,13 +711,34 @@
     return blocks;
   }
 
-  var _plainMono = false;      // 纯文本是否按代码排版（.py/.json… = 等宽；.txt/.log = 正文体）
-
-  MDV.renderPlain = function (text, baseDirUrl, opts) {
-    _plainMono = !!(opts && opts.mono);
+  var outlineBuilt = false;
+  function resetIndex() {
+    _renderedBlocks.clear();
+    outlineBuilt = false;
     MDV.outline = [];
     MDV._outlineMeasured = false;
+    _outlineIdx = _outlineIdxFor = null;
+    _fullText = "";
+  }
+
+  MDV.clearReader = function () {
+    resetIndex();
+    _blocks = []; _needMeasure = []; _prefix = []; _prefixDirty = 0;
+    _segStart = _segEnd = 0;
+    readerEl.replaceChildren();
+  };
+
+  MDV.renderPlain = function (text, baseDirUrl) {
+    resetIndex();
     _blocks = blockifyPlain(text || "");
+    if (_blocks.length) {
+      var intro = _blocks[0].raw.split("\n");
+      var first = intro.findIndex(line => line.trim());
+      if (first >= 0 && MDV.possibleTitle(intro[first].trim()) && intro.some(line => MDV.structKindOf(line))) {
+        _blocks[0].title = true;
+        _blocks[0].titleLine = first;
+      }
+    }
     _needMeasure = [];
     _baseDirUrl = baseDirUrl || "";
     _slugUsed = {};
@@ -713,9 +749,7 @@
     rebuildPrefix();
     if ((_prefix[_blocks.length] || 0) > SEG_MAX_PX) renderSegment(0);
     else buildSegmentDom(0, _blocks.length);
-    requestAnimationFrame(function () {
-      if (measureRendered()) { _recalibrate(); rebuildPrefix(); }
-    });
+    scheduleRender();
     if (!readerEl._chunkBound) {
       readerEl.addEventListener("scroll", scheduleRender, { passive: true });
       readerEl._chunkBound = true;
@@ -723,13 +757,7 @@
   };
 
   MDV.renderReader = function (text, baseDirUrl) {
-    // 02 / 「大纲索引唯一数据源」：切换标签必然换一份内容，旧大纲必须作废。
-    // 修前遗漏：buildOutline 只在 _outlineMeasured 为假时重建，而 outline 是
-    // 模块级全局量、renderReader 从不重置 —— 切到另一个标签后目录仍显示
-    // 「上一个标签」的卷章（实测：A 有 30 章，切到 5 章的 B，目录仍是 A 的）。
-    MDV.outline = [];
-    MDV._outlineMeasured = false;
-
+    resetIndex();
     var len = (text || "").length;
     if (len > CHUNK_THRESHOLD) renderChunked(text, baseDirUrl);
     else { _blocks = []; _needMeasure = []; _prefix = []; _prefixDirty = 0;
@@ -783,18 +811,20 @@
         var seenInBlock = Object.create(null);   // 块内同名去重（与渲染端同源）
         for (var li = 0; li < lines.length; li++) {
           var ln = lines[li];
-          var mh = /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(ln);
+          var mh = !_blocks[bi].plain && /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(ln);
           var text = null, level = 0, kind = "heading";
           if (mh) {
             level = mh[1].length;
             text = mh[2].trim();
             var sk = structKind(text);
             if (sk) kind = sk;
-          } else if (structKind(ln.trim()) && ln.trim().length <= STRUCT_MAX_LEN) {
+          } else if (!(li === 0 && _blocks[bi].continued) && structKind(ln.trim()) && ln.trim().length <= STRUCT_MAX_LEN) {
             text = ln.trim();
             kind = structKind(text);
             level = kind === "volume" ? 2 : 3;
           }
+          var lineStart = offInBlock;
+          offInBlock += ln.length + 1;
           if (!text) continue;
           var baseId = slug(text);
           // 2026-11-24：id 与「渲染顺序」解耦 —— 以块下标 + 块内同名去重生成，
@@ -803,8 +833,7 @@
           var id = baseId + "-b" + bi + (dup > 1 ? "-" + (dup - 1) : "");
           outB.push({ level: level, kind: kind, text: text, id: id,
                       blockIndex: bi, lineIndex: li, offsetTop: 0, chars: 0,
-                      charStart: accChar + offInBlock });
-          offInBlock += ln.length + 1;
+                      charStart: accChar + lineStart });
         }
         accChar += raw.length;
       }
@@ -827,6 +856,7 @@
         outB[a2].chars = Math.max(0, e2 - s2);
       }
       MDV.outline = outB;
+      outlineBuilt = true;
       MDV._outlineMeasured = true;
       return outB;
     }
@@ -875,7 +905,8 @@
     // offsetTop 在首次渲染时可能全为 0（布局未完成）；用 _measured 记录，
     // currentSection / jumpChapter 读取前会惰性重测（见 ensureOutline）。
     MDV.outline = out;
-    MDV._outlineMeasured = out.length > 0 && out.some(function (o) { return o.offsetTop > 0; });
+    outlineBuilt = true;
+    MDV._outlineMeasured = !out.length;
     return out;
   };
 
@@ -909,18 +940,7 @@
     return map;
   }
 
-  // 分块模式下：由标题 id 反查其所在块下标。
-  // 已渲染的直接用 DOM 位置；未渲染的靠块的 token 原文里是否含该标题文本定位。
-  // 标题 id → 块下标。2026-11-01 优化：原实现每次都全量扫描 _blocks（O(块×行)），
-  // 而 currentSection / syncActive 在滚动时每帧都调它 —— 实测导致 buildOutline
-  // 之后的高频调用把整体拖到 500ms 级。改为复用一次性构建的映射缓存。
-  var _blockMapCache = null;
-  var _blockMapStamp = -1;
-
-  // 分块模式下：由标题 id 反查其所在块下标。已渲染的直接用 DOM 归属；
-  // 未渲染的用大纲自带的 blockIndex（buildOutline 在分块模式已写入）。
-  // 修前走 buildOutlineBlockMap 的「按标题文本匹配」，同名章会命中第一次出现的位置，
-  // 跳转落错块（2026-11-24 实测 100MB 跳最后一章落到 410K px 处）。
+  // 分块模式直接使用已建大纲中的块下标。
   var _outlineIdx = null, _outlineIdxFor = null;
 
   function outlineBlockIndex(id) {
@@ -957,14 +977,11 @@
     return true;
   }
 
-  // 取可用索引：若上次测量失效（全 0）则重测一次。
-  // 避免 buildOutline 在布局未完成时被调用留下坏坐标（2026-11-01 实测踩到）。
   function ensureOutline() {
-    if (!MDV.outline || !MDV.outline.length || !MDV._outlineMeasured) {
-      MDV.buildOutline();
-    }
+    if (!outlineBuilt) MDV.buildOutline();
     return MDV.outline;
   }
+  MDV.ensureOutline = ensureOutline;
 
   // 渲染后调用：把已构建的索引坐标重新测一遍（布局此时已完成）
   // v3.1 性能修正（2026-11-01）：
@@ -974,7 +991,7 @@
     if (!MDV.outline || !MDV.outline.length) return MDV.outline;
 
     var map = null;
-    var heads = readerEl.querySelectorAll("h1,h2,h3,h4,h5,h6");
+    var heads = readerEl.querySelectorAll("h1,h2,h3,h4,h5,h6,.text-line[role=heading]");
     if (heads.length) {
       map = Object.create(null);
       for (var h = 0; h < heads.length; h++) {
@@ -982,39 +999,16 @@
         if (id) map[id] = heads[h].offsetTop;
       }
     }
-    var blockMap = null;   // id → 块下标（仅分块模式且确有必要时构建一次）
     for (var i = 0; i < MDV.outline.length; i++) {
       var o = MDV.outline[i];
       if (map && o.id && map[o.id] != null) { o.offsetTop = map[o.id]; continue; }
       if (!_blocks.length) continue;
-      if (!blockMap) blockMap = buildOutlineBlockMap();
-      var bi = o.id != null ? blockMap[o.id] : undefined;
+      var bi = o.blockIndex;
       if (bi != null && bi >= 0) o.offsetTop = _prefix[bi] + 24;
     }
     MDV._outlineMeasured = MDV.outline.some(function (x) { return x.offsetTop > 0; });
     return MDV.outline;
   };
-
-  // id → 块下标，一次扫描建成（供 remeasureOutline 使用，替代逐个线性查找）
-  function buildOutlineBlockMap() {
-    var m = Object.create(null);
-    for (var b = 0; b < _blocks.length; b++) {
-      var lines = (_blocks[b].raw || "").split("\n");
-      for (var l = 0; l < lines.length; l++) {
-        var ln = lines[l];
-        var mh = /^#{1,6}\s+(.+?)\s*#*\s*$/.exec(ln);
-        var txt = mh ? mh[1].trim() : (structKind(ln.trim()) ? ln.trim() : null);
-        if (!txt) continue;
-        if (m[txt] === undefined) m[txt] = b;
-      }
-    }
-    var byId = Object.create(null);
-    for (var i = 0; i < MDV.outline.length; i++) {
-      var o = MDV.outline[i];
-      if (o.id && m[o.text] !== undefined && byId[o.id] === undefined) byId[o.id] = m[o.text];
-    }
-    return byId;
-  }
 
   // 卷/章树（供 TOC 侧栏）：无卷时以 h1–h6 建树，章归属前一个卷
   MDV.outlineTree = function () {
@@ -1075,6 +1069,10 @@
         if (pos == null) pos = outlineBlockIndex(list[q].id);
         if (pos < 0) continue;
         if (pos > bi) break;
+        if (pos === bi && _blocks[bi].plain && _blocks[bi].rendered) {
+          var title = document.getElementById(list[q].id);
+          if (title && title.offsetTop > top + 1) break;
+        }
         if (list[q].kind === "volume") { vId = list[q].id; vTxt = list[q].text; cId = null; cTxt = ""; }
         else if (list[q].kind === "chapter") { cId = list[q].id; cTxt = list[q].text; }
       }

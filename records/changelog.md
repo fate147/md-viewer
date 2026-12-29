@@ -6,7 +6,7 @@
 <!-- 索引由人工维护；新增月份时补一行即可。 -->
 | 月份 | 条目 | 该月最早一条 |
 |---|---|---|
-| [2026-12](#m-2026-12) | 6 | 2026-12-02 · SDD 文档体系重建 |
+| [2026-12](#m-2026-12) | 7 | 2026-12-02 · SDD 文档体系重建 |
 | [2026-11](#m-2026-11) | 46 | 2026-11-24 · 安装器升级清理旧文件 |
 | [2026-10](#m-2026-10) | 24 | 2026-10-26 |
 
@@ -1469,4 +1469,223 @@ P3（配置死字段裁剪）因涉及落盘行为变更，**未执行**，留�
 
 ---
 
+## 2026-12-26 · v4 重构 Phase 0：规格全量修订（WinUI 3 壳 + 减配提效）
+
+- **拍板（用户 2026-12-26）**：① 壳技术选 **WinUI 3（C#）+ WebView2 内容页**；② 减配：砍 F26 TTS、F27 多格式（只留 md / 纯文本）、冻结全部 Backlog、关联收窄 `.md` / `.txt`；③ 方向定为本地 Markdown / 纯文本阅读与轻写作、只做 Windows、不联网；④ 先测基线再定性能数值（已授权运行 `perf_baseline.py`）。
+- **基线（同机实测，写入 `plans/20261226-v4-winui3-refactor.md`）**：`OPEN_MS=1424`、`PULL_TEXT_MS=450`、`STATS chars=776210 words=685877`、F2 首渲因超大书卷护栏跳过；安装包 219,550,350 字节；`dist-app\MDViewer` 106,553,957 字节（`runtime\` 78,963,166、`app\` 27,349,563）。
+- **环境**：本机无 .NET SDK（三处目录 + 注册表均无）；有 Visual Studio 2022 Build Tools 17.14.44；NuGet 缓存为空——Phase 1 安装需另行授权。
+- **规格变更（先规格后代码）**：归档旧版 22 份到 `records/archive/规格旧版/<层>/*-2026-12-26.md`；重写 20 份定版（版本号升 v1.2，`50-用户流程/01` 升 v1.1）并更新 `specs/README.md`、`AGENTS.md`、`tools/specs_check.py`。
+  - `00-总纲`：定位改为本地 Markdown / 纯文本；功能表 F26 / F27 标「已废弃」；Backlog 冻结为「冻结的功能（不排期）」；文档类型收敛为 `markdown` / `text`。
+  - `10-架构`：系统形态改「WinUI 3 壳 + WebView2 页面」两层，桥改 WebView2 消息通道；目录分层改 `src/shell/` + `src/assets/`；关联范围 11 → `.md` / `.txt`；删 OneDrive / CLR / SetWindowRgn / Tk 等旧栈条款；启动时序改原生标题栏 + 首帧主题 + 启动失败不静默退出。
+  - `20-装载与标签` / `30-数据与契约`：Python 引用全部改为「壳侧」；`TabState.Kind` 收敛为两个值；桥协议删除 11 个 TTS 事件 / 方法并删窗口自绘事件、多格式装载字段；配置删除 `tts` 与 `window.chrome`。
+  - `40-功能域`：`03-TTS语音播报.md`、`04-多格式文件查看.md` 废弃（旧版归档、原位置删除）；纯文本渲染规则并入 `00-阅读渲染与长文档.md` 的「纯文本渲染」；导出改为页面生成 + 壳侧写盘，slug 单一实现；纯文本规则落到 `app.js` 的 `MDV.toPlainText`。
+  - `50-用户流程` / `60-视觉与排版`：流程重写为壳侧 `FileKind` 两条渲染路径；删 TTS 快捷键；外壳视觉法改为 WinUI 3 原生 Fluent（Mica / 系统圆角 / 原生标题栏与菜单 / 状态栏 24px），页面侧不再自绘窗口按钮与缩放把手；主题唯一数据源改壳侧 `CssVars()` / `ShellVars()` / `ReadingFonts`。
+  - `90-机制`：只改第三方文件登记示例（删 `netfx.py`）；`tools/specs_check.py` 删 F26 / F27 符号映射、`THIRD_PARTY` 清空（F06 / F08 / F09 / F10 / F24 仍指向现行旧代码，待 Phase 3/5 换新宿主符号）。
+- **门禁**：`py -3.12 tools/specs_check.py` → `SPECS_CHECK_PASS`。
+- **未同步代码**：是（本轮只改规格与门禁；壳、桥、打包的代码迁移按 `plans/20261226-v4-winui3-refactor.md` 的 Phase 1–6 进行）。
+
+---
+
 *（后续每次规格更新在此追加一行；主规格文件本身只写规则、不写流水账。）*
+
+## 2026-12-27 · 阅读版心放宽（书卷≈990 / 文档 1200）（Spec: 60-视觉与排版）
+
+- **需求**：阅读界面正文列太窄（书卷 ~734px），大屏上左右留白过多，用户要求放宽展示内容。
+- **规格**：`60-视觉与排版/00-视觉总则.md` 升 v1.8——数值表版心由「书卷 42em / 文档 屏幕2/3 上限」改为「书卷 52em（约 990px，随字号缩放）/ 文档 1200px 上限」；「文档模式版心」说明改为 `--doc-max-width` 由壳侧下发默认 1200px。旧版归档 `records/archive/规格旧版/60-视觉与排版/00-视觉总则-v1.7-2026-12-27.md`。
+- **代码**：`src/assets/app.css:199` 书卷 `--content-max: calc(42*var(--fs)-64px)` → `calc(52*var(--fs))`（≈988px@19px）；`src/assets/app.css:471` 与 `src/shell/MainWindow.xaml.cs:153` 的 `--doc-max-width`/`docMaxWidth` 由 1080 改 1200（与编辑版心一致）。
+- **验证**：截图 `tmp/widen-book.png`（《鬼探实录》书卷 ≈988px）、`tmp/widen-doc.png`（文档 ≈1200px）均明显变宽；`SPECS_CHECK_PASS`。
+- **出包**：`dist-app/MDViewerSetup-2.0.0.exe` = 77,171,811 B。
+
+## 2026-12-27 · 规范化现有原生对话框（ContentDialog）（Spec: none）
+
+- **现状**：确认/错误/帮助/关于弹窗本就是 WinUI 原生 `ContentDialog`，但存在两处不一致——① 未保存确认框（`CloseTabAsync`）没套主题；② `ApplyDialogTheme` 把圆角写死 `CornerRadius=16`，非 WinUI 官方默认。
+- **改动**（`src/shell/MainWindow.xaml.cs`）：`ApplyDialogTheme` 去掉写死的 `CornerRadius=16`，改用系统默认圆角（仅保留 `RequestedTheme` 与主题底色/前景/边框）；`CloseTabAsync` 的未保存确认 `ContentDialog` 也调用 `ApplyDialogTheme`，与其它弹窗统一为「官方外观 + 当前主题色」。
+- **范围**：仅规范化现有对话框；命令面板（Ctrl+K）、开始页「查看全部快捷键」仍为页面 HTML 浮层（未动）。
+- **验证**：`dotnet build` 0 error；`SPECS_CHECK_PASS`。
+- **出包**：重新 publish + ISCC。
+
+## 2026-12-27 · 修复目录当前章高亮丢失 + 当前项对齐菜单外观（Spec: none）
+
+- **根因（两个叠加）**：
+  1. `app.js` `renderActiveReader` 连续两次调用 `MDV.refreshToc`；第二次 `toc.js render()` 清空并重建目录 DOM，而 `syncActive` 里 `if (wantId === _lastActiveId && !_winRedrawn) return;` 直接提前返回，重建后不再补高亮 → 当前章高亮整体消失。
+  2. `syncActive` 首屏兜底用 `_rows[k].node.classList.contains(...)`，但 `_rows[].node` 是**数据对象**（非 DOM），顶部 `currentSection()` 无章时抛异常中断高亮。
+- **修复（`src/assets/toc.js`）**：`render()` 结束时置 `_winRedrawn = true;` 强制下一次 `syncActive` 重新打高亮；首屏兜底改用 `!_rows[k].isVol` 判断，不再访问不存在的 `classList`。
+- **外观对齐（`src/assets/app.css`）**：`.toc-item.active` 改为与 `⋯` 菜单当前项一致——柔色底 `--shell-selected` + `--accent` 的 `✓` 前缀 + 加粗，去掉原贴边 `inset` 强调条；清理重复的旧 `.toc-item.active` 规则（后续以页面内浮层柔和选中为准，符合 `60-视觉与排版` v1.7）。
+- **验证**：`node --check` OK；屏幕截图 `tmp/toc-final-crop.png` 当前章显示「✓ + 加粗 + 柔色圆角高亮」；探针实测 `A=1`。
+- **出包**：重新 publish + ISCC。
+
+## 2026-12-27 · 文档切换 / 外观对齐原生 MenuFlyout（Spec: 60-视觉与排版）
+
+- **方向**：以 `⋯` 菜单（WinUI 原生 `MenuFlyout`）为标准，把「文档切换」「外观」两个弹层改成同一套原生控件，选中、圆角、阴影、开合动画全部随微软官方默认模板，不再自绘卡片/自绘选中。
+- **规格**：`60-视觉与排版/00-视觉总则.md` 升 v1.7——新增「例外——原生菜单类一律对齐微软官方控件」：`⋯` 菜单 / 文档切换 / 外观（主题·阅读字体）用官方 `MenuFlyout` / `MenuFlyoutItem` / `RadioMenuFlyoutItem`，选中/圆角/动画随系统，`--shell-selected` 柔和选中只约束页面内浮层（目录、命令面板）；文档切换描述与数值表同步。旧版归档 `records/archive/规格旧版/60-视觉与排版/00-视觉总则-v1.6-2026-12-27.md`。
+- **代码**（`src/shell/MainWindow.xaml.cs`）：
+  - 文档切换 `BuildDocFlyout`(自绘 Flyout+Button) → `BuildDocMenu`(原生 `MenuFlyout`)：当前项 `FontIcon ✓` + 半粗、脏点 `●`、最近文件子菜单、新建/打开/关闭当前。`OnDocButtonClick` 改为 `BuildDocMenu().ShowAt(DocButton)`。
+  - 外观 `ShowAppearanceDialogAsync`(ContentDialog+自绘主题卡) → `BuildAppearanceMenu`(原生 `MenuFlyout` + `RadioMenuFlyoutItem` 单选)：主题 4 项、阅读字体 7 项、字号只读项。`OnThemeClick` 改为 `BuildAppearanceMenu().ShowAt(ThemeBtn)`。
+  - 移除 `FlyoutPresenterStyle`、`BuildDocFlyout`、`ShowAppearanceDialogAsync`、`PaintThemeCard`；`⋯` 菜单里冗余的「主题 / 阅读字体…」项删除（已由主题点 + 菜单内主题/字体子菜单覆盖）。
+- **验证**：`dotnet build` 0 error；`SPECS_CHECK_PASS`；屏幕截图 `tmp/v17-docmenu.png`、`tmp/v17-appearance.png` 两个弹层均为原生 MenuFlyout 观感，与 `⋯` 菜单一致。
+- **出包**：`dist-app/MDViewerSetup-2.0.0.exe` = 77,171,857 B。
+
+## 2026-12-27 · 清理旧栈代码与死资源（Spec: none）
+
+- **删除旧 Python 栈残留**：`src/core`、`src/services`、`src/ui`、各 `__pycache__` 目录物理删除（此前 git 已删源文件，仅剩 .pyc 与空目录）。
+- **删除旧产物**：`dist-app/MDViewerSetup-1.0.15.exe`（旧 Python 栈 219 MB 安装包）删除，`dist-app` 只保留最新 `MDViewerSetup-2.0.0.exe`。
+- **归档计划**：`plans/20261226-v4-winui3-refactor.md` → `records/archive/旧体系/plans/`。
+- **页面死代码**：`app.html` 移除 `#appbar` / `#statusbar` / `#resize-edges` 旧外壳 DOM；`app.js` 移除多格式渲染 `renderImageDoc/renderPdfDoc/renderHtmlDoc/renderBinaryDoc/renderPlain` 分支与旧窗口控制 `win-title/windowMin/windowMax/windowDrag/windowResize` 绑定；`renderActiveReader` 精简为 text/markdown 两路，并保留编辑↔阅读锚点定位（带 `MDV.view` 空值保护）。
+- **死 CSS**：`app.css` 删除 `#appbar/#win-*/.win-btn/#menubar/.menu*`、`#statusbar/#mode-chip`、`#ttsbar`、`#resize-edges/.rz-*`、`.img-view/.bin-view/.bin-open/.pdf-view/.pdf-frame/.html-view/.html-frame`（共 172 行）；保留 `body.chrome-native #tabbar{display:none}`（tabbar 仍被标签模型使用）。
+- **文档对齐**：`README.md` 技术栈改为 WinUI 3（C#/.NET 10）+ WebView2；`CONTRIBUTING.md` 改为 `dotnet build` 流程；`records/status.md` 删除 `main.pyw`、pywebview 回调等过期遗留行。
+- **验证**：`node --check app.js` OK、CSS 括号 184/184 平衡、`SPECS_CHECK_PASS`；多标签启动截图 `tmp/clean-verify.png` 布局正常，状态栏字数仍正常（来自页面快照而非已删 DOM）。
+
+## 2026-12-27 · 选中态改为「菜单同款柔和选中」
+
+- **规格**：`60-视觉与排版/00-视觉总则.md` 升 v1.6：选中态不再用黑/白大面积反转，统一为 `--shell-selected` 柔色底 + `--shell-fg` 文字 + `--accent` 左细线/点/✓ 作为第二信号。
+- **同步位置**：外观主题卡（柔底 + accent 2px 边 + ✓ 当前）、More 菜单当前项（✓ + 加粗 + 柔底）、文档切换当前文件（柔底 + ✓）、文档切换关闭按钮（常显柔底，悬停危险色）、目录当前章（柔底 + accent 左条）、命令面板当前项（柔底 + accent 左条）、阅读/编辑段控与目录按钮（柔底 + accent 指示）。
+- **目录首屏**：`toc.js syncActive` 在没有滚动章节时默认高亮第一章，避免“目录看起来没有选中”。
+- **出包**：`MDViewerSetup-2.0.0.exe` = 77,177,500 B；`SPECS_CHECK_PASS`。
+
+## 2026-12-27 · 选中态统一高对比（覆盖所有浅色主题）
+
+- **规格**：`60-视觉与排版/00-视觉总则.md` 升 v1.5，新增「选中态统一反转」：所有主题选中/当前项必须用 `--shell-fg` 实底 + `--shell-bg` 文字，禁止只靠浅色 tint / 细强调线；覆盖外观主题卡、菜单当前项、TOC 当前项、文档切换当前文件、命令面板当前项、阅读/编辑段控。
+- **代码**：外观主题卡选中用 `Fg` 2px 描边 + `✓ 当前` 加粗；More 菜单的模式/目录规则/主题/字体当前项加 `✓ ` 前缀并加粗；文档切换当前文件用 `Fg` 实底 + `Bg` 文字；TOC 当前项、命令面板当前项、TOC 按钮选中态均改高对比反转。
+- **出包**：`MDViewerSetup-2.0.0.exe` = 77,176,980 B；`SPECS_CHECK_PASS`。
+
+## 2026-12-27 · v4 文档切换浮层滚动遮住关闭按钮修复
+
+- **问题**：点文档胶囊弹出的文档切换浮层，文件多时出现竖向滚动条；`ScrollViewer` 的 overlay 滚动条压在行尾 `×` 上，同时标题/最近文件被一起滚走。
+- **修复**：`BuildDocFlyout` 改为「标题固定 + 只有文档列表滚动 + 最近文件/新建打开固定」；滚动列表外包 `Border Padding=(0,0,16,0)` 预留滚动条槽，行尾关闭按钮改为 28×28 圆形命中区、右留 6px；最近文件固定显示 4 条。
+- **同时**：菜单/外观/文档切换浮层统一套主题 `MenuFlyoutPresenterStyle`/`FlyoutPresenterStyle`/`ApplyDialogTheme`，切主题时全部跟随；标题栏「文档胶囊 / 阅读编辑」改为 Border 背景 + 透明 Button，绕开 WinUI Button 子内容圆角裁剪的锯齿（issue #13311）。
+- **出包**：`MDViewerSetup-2.0.0.exe` = 77,176,826 B；`SPECS_CHECK_PASS`。
+
+## 2026-12-27 · v4 外观/菜单主题与标题栏圆角二次修正
+
+- **外观选中态**：外观弹层主题卡改为选中态卡片：2px 主题强调色描边 + 面板底色 + 右侧「✓ 当前」；点击即刷新四张卡，浅色四主题也能明显区分。
+- **菜单跟随主题**：`MenuFlyoutPresenterStyle` / `FlyoutPresenterStyle` 统一用当前主题的 `Bg/Divider`，菜单项、子菜单、子项前景取 `Fg`；`RootGrid.RequestedTheme` 随主题切换 Dark/Light；文档切换 Flyout 与 `ContentDialog` 也套 `ApplyDialogTheme`，不再固定系统默认色。
+- **标题栏圆角**：撤掉 `UseLayoutRounding`（会台阶化圆角）；文档胶囊 / 阅读编辑段控改为「`Border` 背景 + 透明 Button」，避免 Button 子内容圆角裁剪的 WinUI 3 compositor 锯齿（参考 microsoft-ui-xaml issue #13311：`Border` 自身背景裁剪误差远小于子内容裁剪）。
+- **出包**：`dotnet publish` + ISCC → `dist-app\MDViewerSetup-2.0.0.exe` = 77,176,722 B；`SPECS_CHECK_PASS`。
+- **说明**：WinUI 3 在 Win10 的圆角抗锯齿仍有平台极限（compositor 圆角裁剪）；若仍可见极细齿，属于平台渲染而非样式值。
+
+## 2026-12-27 · v4 外观与标题栏二次修正
+
+- **外观选中态**：`ShowAppearanceDialogAsync` 的主题卡改为「选中态卡片」：2px 主题强调色描边 + 卡片底色改为主题面板色 + 右侧「✓ 当前」；浅色四主题也靠描边与勾选区分，不再只靠相近底色。点击主题后当场刷新四张卡状态。
+- **标题栏锯齿**：撤掉 `RootGrid/Header` 的 `UseLayoutRounding="True"`（整像素吸附会把圆角变成台阶）；保留 `PreferredHeightOption=Tall`，让 XAML 胶囊走子像素抗锯齿。
+- **软件图标**：标题栏品牌位已改为原 `mdviewer.ico` 图像（`BrandIcon`），同时 `ApplicationIcon` / `AppWindow.SetIcon` 保留。
+- **出包**：`dotnet publish` + ISCC 重出 `dist-app\MDViewerSetup-2.0.0.exe` = 77,175,999 B；`SPECS_CHECK_PASS`。
+- **未改规格**：均为壳实现修正；F2 大文档限制仍按 `40-功能域/00` 执行。
+
+## 2026-12-27 · v4 壳修正：F2 焦点、标题栏像素对齐、原图标
+
+- **F2**：确认 2.3MB《鬼探实录》按规格（>20 万字书卷）禁止进编辑态，F2 无效属预期；壳层补 `Header` 的 `KeyboardAccelerator Key="F2"`，解决焦点在标题栏时 F2 到不了页面的问题（`MainWindow.xaml` / `MainWindow.xaml.cs` `OnF2Invoked`）。
+- **标题栏圆角**：`RootGrid` 与 `Header` 加 `UseLayoutRounding="True"`，避免 34/48px 控件在布局中落到半像素导致胶囊/圆形按钮边缘发毛；`AppWindow.TitleBar.PreferredHeightOption = Tall` 让系统窗口按钮与 48px 标题栏对齐。
+- **软件图标**：`MdViewer.Shell.csproj` 加 `ApplicationIcon` 与 `assets/mdviewer.ico` 内容；`MainWindow` 启动 `AppWindow.SetIcon` 并把标题栏品牌位改为原图 `mdviewer.ico`（Backup M 圆点保留在代码外不再使用）。
+- **验证**：`dotnet build` 0 错误；`dotnet publish` + ISCC 成功，安装包 `MDViewerSetup-2.0.0.exe` = 77,175,501 B；真实窗口截图 `tmp/v4-native-reading.png`。
+- **未改规格**：F2 大文档限制、视觉数值均为已定版行为；本轮为壳实现修正。
+
+## 2026-12-27 · v4 UI 定稿：单行文档头落到真实 WinUI 壳
+
+- **样稿定稿**：`tmp/mdv-ui-v4`（单行文档头、文档切换浮层、右侧按需目录抽屉、四主题）；用户确认。
+- **规格（先改）**：归档并重写 `60-视觉与排版/00-视觉总则.md`（v1.4：单行自定义标题栏 / 不设左栏 / 不设第二排 / 目录抽屉 / 四主题）、`10-架构/02-启动时序.md`（v1.3：ExtendsContentIntoTitleBar / DragRegion / RightInset）、`00-总纲/00-产品定位与边界.md`（v1.3：F24 单行文档壳）。
+- **代码（真实壳）**：
+  - `src/shell/MainWindow.xaml` 重写为 48px 自定义标题栏（品牌 / 文档胶囊 / 阅读编辑段控 / 查找 / 目录 / 主题点 / ⋯ / 系统窗口按钮）+ WebView2 + 32px 原生状态栏；不再使用 MenuBar。
+  - `src/shell/MainWindow.xaml.cs`：`ExtendsContentIntoTitleBar` + `SetTitleBar(DragRegion)`；文档切换 Flyout（打开文件/脏点/关闭 + 最近 + 新建/打开）；`⋯` 分组 Flyout（文件/编辑/视图/外观/帮助）；外观 ContentDialog（四主题 + 阅读字体）；主题刷子/标题栏颜色/右内边距同步；目录按钮改右抽屉；查找走 `runCmd("find")`；命令走页面 Ctrl+K。
+  - 页面：`src/assets/app.css` 隐藏页面标签栏、目录改右侧 296px 按需抽屉、编辑版心 `min(1200px,100%)`；`app.html` 开始页加 `M` 标记。
+- **出包**：重新 publish + ISCC → `MDViewerSetup-2.0.0.exe` = 77,141,512 B；发布版可直接打开 2.3MB 样书（标题栏文档胶囊 / 阅读 / 状态栏正常）。
+- **截图**：`tmp/v4-native.png`（开始页真实壳）、`tmp/v4-native-reading.png`（阅读真实壳）、`tmp/mdv-ui-v4/*.png`（样稿四主题与浮层）。
+- **未做**：安装包未执行安装；真实壳的目录抽屉/文档切换浮层/外观弹层的交互回归待人工点验。
+
+## 2026-12-27 · v4 视觉一期（方向 1：bolder + layout + colorize）
+
+- **规格先改（铁律二）**：归档并重写 `60-视觉与排版/00-视觉总则.md`、`60-视觉与排版/01-主题与颜色.md`、`50-用户流程/00-打开到导出全链路.md`（均升 v1.3，旧版落 `records/archive/规格旧版/...-2026-12-27.md`）。
+  - 60/00：新增「表面层次」（`--shell-panel` 三级表面）、「开始页视觉」（520px 版心 / 34px 品牌 / 主按钮实底 / 拖入区 / 20px 间距）、「强调色职责」（accent 只做非文字强调）；外壳数值表补标签活动指示 2px、开始页版心/品牌字。
+  - 60/01：新增「链接与强调」（`--link-fg` ≥ AA、`--on-accent`），`ShellVars` 明确 `--shell-panel` 派生规则。
+  - 50/00：打开流程补「拖入文件（原生窗口接收拖放）」。
+- **代码变更**：
+  - `src/shell/Core/Theme.cs`：四主题增 `Link` / `Panel` / `OnAccent`；`CssVars` 输出 `--link-fg` / `--on-accent`；`ShellVars` 的 `--shell-panel` 改用派生面板色。
+  - `src/shell/MainWindow.xaml.cs`：原生菜单与状态栏改用 `Panel` 表面；窗口原生拖放（`RootGrid.DragOver/Drop`）打开 `.md/.txt`；拖拽时给开始页加 `.drag` 反馈。
+  - `src/assets/app.html` / `app.css`：开始页新增拖入区、主/次按钮分级；链接改用 `--link-fg`；标签栏/目录面板色分层；活动标签加 2px 强调底线；开始页版心/字体/间距按规格。
+- **出包复测**：重新 publish + ISCC → `MDViewerSetup-2.0.0.exe` = 77,136,959 B；发布版自测 `readyMs=1329`、`openMs=1394`、常驻 156.3MB；`SPECS_CHECK_PASS`。
+- **截图**：改前 `tmp/crit-start.png` / `tmp/crit-reading-web-light.png`；改后 `tmp/design-start.png` / `tmp/design-read.png`。
+- **未做（留在方向 2）**：Win10 暗色标题栏、加载进度、错误恢复分支、TOC 当前章强化。
+
+## 2026-12-27 · v4 Phase 4–6：减配落地、删旧栈、出包验收
+
+- **Phase 4（页面减配）**：`app.html` 删除 TTS 播放条 DOM；`app.js` 删除 TTS 播放/状态/事件全部实现（约 130 行）与命令菜单 TTS 项；`shortcuts.js` 删除两个 TTS 快捷键。多格式渲染 JS 暂留但不触发（壳只发 `markdown`/`text`）。
+- **Phase 5（删旧栈）**：`git rm` 旧 Python 栈共 20 个文件（`src/main.pyw`、`actions.py`、`core/*.py` 6 个、`services/*.py` 3 个、`ui/*.py` 4 个、`requirements.txt`、`run.bat`、`installer/md-launcher.cs`、`tools/pack/build_exe.bat`、`test_bridge_integration.py`、`smoke_app.py`、`perf_baseline.py`）。`installer/mdviewer-assoc.cs`：扩展 `.md`/`.txt`，可执行名 `MDViewer.exe`。`installer/mdviewer.iss` 重写为安装 `dist-app\MDViewer`、不内嵌 WebView2、缺运行时提示中止。`tools/pack/README.md` 改为 `dotnet publish` 流程。
+- **Phase 6（出包验收）**：
+  - `dotnet publish … -r win-x64 --self-contained true -o dist-app\MDViewer` → 负载 **251,852,368 B（251.85 MB）**。
+  - `installer/mdviewer.iss` 出包 → **`dist-app\MDViewerSetup-2.0.0.exe` = 77,135,645 B（约 73.6 MB）**（旧版 219,550,350 B，降约 66%）。
+  - 发布版自测（2.3MB 样本 `鬼探实录.md`，786,900 字）：`readyMs=996`、`openMs=1406`（另一次热缓存 `openMs=698`）、`workingsetMB=155.7`、编码识别 `UTF-8 BOM`、渲染/统计正常。
+  - 门禁：`SPECS_CHECK_PASS`。
+- **未安装验证**：只生成安装包，未在本机执行安装（安装动作未授权）。
+- **未改 specs**：实现与已定版规格一致。
+
+## 2026-12-27 · v4 Phase 3 完成 / Phase 4 开始
+
+- **Phase 3 完成项（增量 2）**：
+  - **单实例转交**：`Services/SingleInstance.cs`（命名 Mutex + 命名管道），第二个实例把文件参数转交首个实例后退出；`MainWindow.OpenExternal` 在 UI 线程打开。
+  - **导出 HTML**：页面侧新增 `MDV.buildExportHtml(css)`（以已渲染 `#reader` DOM 为准，slug/表格包裹/hljs 与阅读层同源）；壳侧 `BuildExportHtmlAsync` 读 `app.css` + 当前主题 hljs CSS，拼完整 HTML 写盘。
+  - **复制纯文本**：页面侧新增 `MDV.toPlainText`（marked → textContent，唯一实现）；壳侧原生菜单「编辑 → 复制纯文本」调桥取全文并写剪贴板。
+  - **自动保存**：`DispatcherTimer` 每 2s，脏且有路径时拉全文原子写回原编码。
+  - **状态栏右侧**：显示「编码 | 主题名」。
+- **回归自测（隔离配置）**：`readyMs=911`、`tabs=1`、`active=shell-test.md`、`statusLeft="193 字 · 116 词"`、`statusRight="UTF-8 | 温润纸白"`、常驻 `122.8MB`；**保存往返字节完全一致（411 == 411）**；**导出 HTML 头部正常 `<!DOCTYPE html>`**；截图 `tmp/shell-screenshot.png`。
+- **Phase 4 已做**：`src/assets/shortcuts.js` 删除两个 TTS 快捷键；`app.js` 删除全局 TTS 按键与命令菜单 TTS 项；TTS 播放条 DOM/CSS 与多格式渲染分支暂留（`chrome=native` 已隐藏播放条，后续清理）。
+- **未改 specs**：按既定规格实现。
+
+## 2026-12-27 · v4 Phase 3（增量 1）：`src/shell` 壳骨架跑通
+
+- **新增源码**：`src/shell/`（WinUI 3 C# 工程，`MDViewer.exe`），含 `Core/`（AppPaths / EncodingIo / FileKind / Session / Theme / AppConfig）、`Bridge/BridgeClient.cs`、`Services/Pickers.cs`、`MainWindow`。`.gitignore` 增 `bin/` `obj/`。
+- **已接能力**：原生标题栏 + 原生 MenuBar（文件/编辑/视图/帮助）+ 原生状态栏；WebView2 载 `app.html`（`chrome=native` 隐藏页面自绘外壳）；打开文件（编码探测 utf-8-sig/utf-8/gbk、`kind` 判定、`openDoc→pushChunk(100K)→commitDoc`）；多标签 `setTabs/activateTab`；主题切换（`CssVars` 下发 + 外壳同步）；阅读字体；排版模式；会话恢复；最近文件；保存（`__getTextMeta/__getTextChunk` 拉全文 + 原子写回原编码）；剪贴板复制/粘贴；未保存关闭确认；退出保存 session。
+- **自测（`MDV_SHELL_SELFTEST_RESULT`，隔离配置 `MDV_CONFIG_PATH=tmp/`）**：`readyMs=1125`、`tabs=1`、`active=shell-test.md`、`statusLeft="193 字 · 116 词"`、`statusMid="1:1"`、`workingsetMB=123.8`、后台记录 `WebView2 159.0.4402.78`；截图 `tmp/shell-screenshot.png` 显示标签条 + 标题/段落/列表/引用/代码块正常渲染。
+- **尚未完成（Phase 3 余量 / Phase 4）**：导出 HTML 目前为占位提示（需页面侧导出函数 + 壳侧写盘）；复制纯文本依赖页面选区/`toPlainText`；单实例转交未做；会话恢复的真实路径回归、保存回归未脚本化。
+- **未改 specs**：Phase 3 是按已定版规格实现，无规格变更。
+
+## 2026-12-27 · v4 Phase 2：WinUI 3 + WebView2 最小原型跑通
+
+- **原型位置**：`tmp/spike-webview2/`（不入库，试验工程）。
+- **结果（`tmp/spike-webview2/phase2-result.json`）**：原生 WinUI 窗口 + WebView2（运行时 159.0.4402.78）加载现有 `https://mdv.assets/app.html`（虚拟主机映射 `src/assets`）→ `navSuccess=true`、`appReady=true`；下行 `typeof window.__app.setTabs === "function"`，调用成功；上行经 `window.chrome.webview.postMessage` 收到 `{"type":"spikePing",...}`；旧 `window.__drain()` 返回合法 JSON（迁移前接口兼容）。
+- **截图**：`tmp/spike-webview2/phase2-screenshot.png`（原生标题栏 + 开始页正常渲染，含「打开文件 / 新建文档 / 最近文件 / 查看全部快捷键」）。
+- **测量（原型，含 200ms 轮询粒度与固定 500ms 等待，仅供方向）**：进程启动到页面就绪 **≈1489ms**；App 构造到就绪 ≈1329ms；常驻工作集 **≈108.6MB**；`WebView2 159.0.4402.78`。
+- **结论**：Win10 19045 上「WinUI 3 原生壳 + 现有 WebView2 页面 + 桥」路线可行；原生标题栏/窗口控制在 Win10 显示正常（无 Mica，纯色）。
+- **未改业务代码**：`src/`、`specs/` 未动；仅 `tmp/` 试验工程与 `records/` 记录。
+- **下一步**：Phase 3 正式建 `src/shell` 并迁移业务逻辑，需用户确认后开始。
+
+## 2026-12-27 · v4 Phase 1：工具链安装与 WinUI 3 编译验证
+
+- **用户授权**：同意安装 .NET SDK 与 NuGet 下载。
+- **安装**：`winget install Microsoft.DotNet.SDK.10` → **.NET SDK 10.0.405**（10.0.16 host，MSBuild 18.9.25）；`C:\Program Files\dotnet\`。
+- **验证**：项目内 `tmp/spike-winui/` 建空 WinUI 3 工程（`net10.0-windows10.0.19041.0` + `Microsoft.WindowsAppSDK 1.8.260921001` + `WindowsPackageType=None` + `WindowsAppSDKSelfContained=true`），`dotnet build -c Debug -p:Platform=x64` → **0 错误 0 警告**，产物 `SpikeWinUI.dll`。
+- **环境事实**：OS 为 Windows 10 19045（Win10 22H2，无 Mica，按规格走纯色降级）；首次 restore 出现一次 NuGet 传输 EOF，重试后成功（9.89 分钟）。
+- **未改业务代码**：仅工具链与 `tmp/` 内试验工程；`src/` / `specs/` 未动。
+- **下一步**：Phase 2 最小原型（WinUI 3 原生壳 + WebView2 加载现有 `app.html` + 桥 ping），需用户确认后开始。
+
+## 2026-12-27 · 保留现有布局，统一选中反馈与动效（Spec: 30-数据与契约,60-视觉与排版）
+
+- **标题栏与菜单**：文档胶囊和阅读编辑按钮的反馈贴合外轮廓。选中底块随页面实际模式平移，拒绝编辑时留在阅读态。正文保持瞬切。菜单保留项目的圆角和最小行高，排版、目录规则、主题与字体共用 WinUI 单选项。
+- **目录与命令面板**：覆盖式目录从右侧进出，开合保持章中阅读位置。复用目录可见行，章节标记不挤动文字。命令面板只在筛选时重建列表，移动选择更新前后两行，执行不等退场。支持减少动画和键盘焦点。
+- **状态同步**：标题栏使用只读快照，不消费保存事件。原生菜单与命令面板共用偏好设置处理，启动时恢复目录初始状态，用户重选规则时清除手动覆盖。
+- **依据**：`specs/60-视觉与排版/00-视觉总则.md` 的「选中与交互反馈」「动效边界」、`specs/60-视觉与排版/02-中文排版与结构识别.md` 的「目录开合保锚」、`specs/30-数据与契约/00-桥协议.md` 的「标题栏状态」「下行方法全表」。
+- **旧版**：`records/archive/规格旧版/60-视觉与排版/00-视觉总则-v1.8-2026-12-27.md`、`records/archive/规格旧版/60-视觉与排版/02-中文排版与结构识别-2026-12-27.md`、`records/archive/规格旧版/30-数据与契约/00-桥协议-2026-12-27.md`。
+- **归档与核对**：计划 `records/archive/旧体系/plans/20261227-选中反馈与动效.md`。代码静态核对与规格门禁，未构建、启动、回归或出包，实机效果待验证。
+
+## 2026-12-27 · 选中反馈与动效体验包（Spec: none）
+
+- 依据 `tools/pack/README.md` 与 `specs/10-架构/01-目录分层与落点.md`，使用 .NET SDK 10.0.405 发布 win-x64 Release 自包含程序，复用已核对的关联组件，使用 Inno Setup 生成 `dist-app/MDViewerSetup-2.0.0.exe`（77,174,369 字节），替换同名旧包。
+- 安装包 SHA-256 为 `F96432258EB20871F268CB4891396A3E2F9284693460357B5587D444FF4C346A`。15 个前端文件、图标、主程序与资源逐项比对一致。`tmp/pack/md-viewer-release-files.txt` 所列 526 个文件与编译清单一致。构建日志见 `tmp/pack/md-viewer-release.log` 与 `tmp/pack/inno-release.log`。
+- 本次仅交付安装器。发布目录原有 WebView2 本机数据保留原位，未打入安装器。未安装、启动或运行回归测试。
+
+## 2026-12-27 · MD 与 TXT 性能优化（Spec: 00-总纲,20-装载与标签,30-数据与契约,40-功能域,50-用户流程）
+
+- 打开、拖放、最近文件和恢复限定为 `.md`、`.txt`。先打开指定文档，其余历史标签按需加载。读盘和解码移到后台，文档操作串行提交，重新打开同一路径保留编辑缓冲。隐藏的历史标签不创建空文档。
+- 状态按变化推送。空目录也缓存，卷章定位使用块索引。纯文本跳过 Markdown 特征判别，分时计数。全量 Markdown 按标签版本有限缓存解析结果，重新生成当前 DOM。编辑视图首次编辑时创建，变更局部统计。分片避免切断代理对，读取核对内容版本，保存异步原子写入，自动保存计时器只在有待保存文档时运行。
+- 本机隔离配置、独立 WebView2 用户目录、合成样本。最终 15 组运行结果在 `tmp/perf-20261227-1210/measurements.log`。带四个历史标签打开目标文件时仅加载一份正文。验证了切换、重复打开、编辑、手动保存、计时自动保存、关闭、缺失和不支持路径过滤、无章节长文滚动。13 份未改动内容的回写副本与输入逐字节一致，含 BOM、GBK、空文档、跨片表情和分块 Markdown。另两份百兆样本仅阅读。
+- 本轮单次采样从进程启动至初始装载完成，普通 MD 1062 ms，约 2.3 MB MD 1533 ms，约 2.3 MB TXT 1105 ms。约 10、30、100 MiB 的有章 TXT 分别为 1485、2314、4762 ms，其中装载阶段分别为 480、1259、3817 ms。分别识别 100、300、1000 章并验证末章、中间章、首章跳转。装载结束时间不等同屏幕首次绘制时间，未测帧率与全进程组资源占用。
+- 计划归档 `records/archive/旧体系/plans/20261227-MD与TXT性能优化.md`。依据 `specs/10-架构/02-启动时序.md`、`specs/00-总纲/02-验收口径.md` 及以下已更新规格。旧版快照按对应层存于 `records/archive/规格旧版/`。
+- `00-总纲/01-术语与命名-2026-12-27.md`、`20-装载与标签/00-文件与标签生命周期-2026-12-27.md`、`20-装载与标签/01-会话恢复-2026-12-27.md`、`30-数据与契约/00-桥协议-v1.3-2026-12-27.md`、`40-功能域/00-阅读渲染与长文档-2026-12-27.md`、`40-功能域/01-编辑双态-2026-12-27.md`、`50-用户流程/00-打开到导出全链路-v1.3-2026-12-27.md`。
+- 按 `tools/pack/README.md`，.NET SDK 10.0.405 发布 win-x64 Release 自包含程序，复用相同的关联组件，Inno Setup 输出 `dist-app/MDViewerSetup-2.0.0.exe`（77,182,147 字节）。SHA-256 为 `5C8CE8FB1A6AB89C160173F1E1AD5499795E1E2878939002544F732792666A9F`。15 个前端文件逐个核对，发布清单的 526 项与编译日志一致。发布目录原有 WebView2 数据保留原位，已从安装包排除。记录见 `tmp/pack/perf-release.log`、`tmp/pack/perf-release-files.txt`、`tmp/pack/perf-inno.log`。仅运行发布程序的隔离自测，未执行安装器。
+
+## 2026-12-27 · 四种中文阅读排版（Spec: 00-总纲,10-架构,30-数据与契约,40-功能域,50-用户流程,60-视觉与排版）
+
+- 记录、书卷、文章、项目文档均可自动识别或按路径覆盖。字号、行距、段距与编辑层分开，长段仅在记录中可选分段。修正内置文楷的资源路径，区分阅读排版与大文档编辑保护。自动目录只在不遮挡正文的宽度下展开。
+- 隔离配置与合成样本见 `tmp/perf-20261227-1210/`。四类样本均通过自动判别、手选、重开、恢复自动、原文一致及字号检查。修正连续切换后字位偏移，`type4` 往返偏移均为零。多标签、编辑保护、保存与自动保存在副本上通过。另核对深色与窄窗口、带 BOM、GBK 和空文件。
+- 最终发布程序在本机约 2.3 MB MD、TXT 启动至装载完成分别 1628 ms、1188 ms，非首帧耗时。10 MiB 和 100 MiB 纯文本分别识别 100、1000 章，末章、中间章、首章跳转通过。100 MiB 样本未回写，其余本轮回写副本哈希一致。
+- 计划归档 `records/archive/旧体系/plans/20261227-四种中文阅读排版.md`。依据 `specs/60-视觉与排版/00-视觉总则.md`、`specs/60-视觉与排版/02-中文排版与结构识别.md` 及下列旧版对应的现行规格。
+- 旧版快照 `records/archive/规格旧版/00-总纲/00-产品定位与边界-v1.3-2026-12-27.md`、`records/archive/规格旧版/00-总纲/01-术语与命名-v1.3-2026-12-27.md`、`records/archive/规格旧版/00-总纲/02-验收口径-v1.2-2026-12-27.md`、`records/archive/规格旧版/30-数据与契约/00-桥协议-v1.4-2026-12-27.md`、`records/archive/规格旧版/30-数据与契约/01-配置字段-v1.2-2026-12-27.md`、`records/archive/规格旧版/40-功能域/00-阅读渲染与长文档-v1.3-2026-12-27.md`、`records/archive/规格旧版/40-功能域/01-编辑双态-v1.3-2026-12-27.md`、`records/archive/规格旧版/50-用户流程/00-打开到导出全链路-v1.4-2026-12-27.md`、`records/archive/规格旧版/50-用户流程/01-快捷键与命令入口-v1.1-2026-12-27.md`、`records/archive/规格旧版/60-视觉与排版/00-视觉总则-v1.9-2026-12-27.md`、`records/archive/规格旧版/60-视觉与排版/01-主题与颜色-v1.3-2026-12-27.md`、`records/archive/规格旧版/60-视觉与排版/02-中文排版与结构识别-v1.3-2026-12-27.md`、`records/archive/规格旧版/10-架构/00-系统形态与进程-v1.2-2026-12-27.md`
+- 按 `tools/pack/README.md` 以 .NET SDK 10.0.405 和 Inno Setup 生成 win-x64 自包含安装包 `dist-app/MDViewerSetup-2.0.0.exe`，77,192,311 字节，SHA-256 为 `EAD579464836EB19F33E66A0890A41C1A9D9F4AFBE94C513728279FC4EC151E7`。16 个前端文件与源文件逐项一致，527 项负载与编译日志核对一致，排除用户配置与 WebView2 数据。日志见 `tmp/pack/typography-release.log`、`tmp/pack/typography-release-files.txt`、`tmp/pack/typography-inno.log`。仅运行隔离发布程序，未执行安装器。

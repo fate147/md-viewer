@@ -12,7 +12,7 @@
 
 > 本文件是**操作手册**：你怎么干活、按什么顺序干、交付时说什么。
 > **产品与系统规则不在这里**，在 `specs/`；**发生过的经过**在 `records/`。
-> 最后核对：2026-12-02 ｜ 本文件不含进度状态。
+> 最后核对：2026-12-26 ｜ 本文件不含进度状态。
 
 ## 文档在哪
 
@@ -91,8 +91,7 @@
 | 配置字段、持久化 | `30-数据与契约`（配置字段） |
 | 导出 HTML、复制纯文本 | `40-功能域`（导出与复制） |
 | 标签生命周期、会话恢复、编码回写 | `20-装载与标签` |
-| 非 .md 文件（文本/图片/PDF/电子书/HTML/二进制）打开与护栏 | `40-功能域`（多格式文件查看）+ `20` 标签类型 + `30` 装载字段 |
-| TTS 语音播报 | `40-功能域`（TTS）+ `30`（事件/配置）+ `00`（播放条口径） |
+| 壳（窗口/菜单/状态栏/文件读写/配置/会话/导出） | `10-架构` + `30-数据与契约` |
 
 **因直接指令先改了代码的**：当场在 `records/规格债台账.md` 记一笔，不得口头承诺。
 
@@ -136,7 +135,7 @@
 | 编号 | 一句话 | 正文 |
 |---|---|---|
 | D-01 | 启动检测不得吞异常，必须落盘 | `specs/10-架构/02-启动时序.md` 的「启动期能力检测必须报真话」 |
-| D-02 | 启动器缺依赖不得静默退出（退出码 1/2/3） | 同上，该节 ⑤ |
+| D-02 | 壳启动失败不得静默退出（可见错误 + 落盘，非 0 退出码） | `specs/10-架构/02-启动时序.md` 的「启动期能力检测必须报真话」 |
 | D-03 | 分发同步后必须 `diff` 校验，否则验的是旧前端 | `tools/pack/README.md` |
 | D-04 | 仓库内禁止出现绝对路径 | `specs/10-架构/01-目录分层与落点.md` 的「仓库纪律」 |
 
@@ -160,12 +159,12 @@
 
 ## 常用命令（细节见 `tools/pack/README.md`）
 
-- 开发运行：`pip install -r requirements.txt` → `pip install "clr-loader==0.2.6" --no-deps` → `python src/main.pyw`
-- 回归脚本：`test_bridge_integration.py` / `smoke_app.py` / `perf_baseline.py`（**铁律三：未经授权不得运行**）
+- 开发运行：`dotnet run --project src/shell`（.NET SDK 装好后；旧 Python 运行方式随 v4 废弃）
+- 回归脚本：随 v4 重建（旧 Python 脚本在迁移完成后删除）（**铁律三：未经授权不得运行**）
 - 规格检查：`py -3.12 tools/specs_check.py`
 - 规格改版归档：`py -3.12 tools/spec_archive.py specs/<层>/<文件>.md`
 - 归档索引重建：`py -3.12 tools/archive_index.py`
-- 出包：`tools/pack/build_exe.bat` → 三闸验证 → `ISCC installer/mdviewer.iss`，产物只落 `dist-app/`
+- 出包：`dotnet publish` 自包含发布 → Inno Setup 安装器，产物只落 `dist-app/`（步骤见 `tools/pack/README.md`）
 
 ---
 
@@ -175,11 +174,9 @@
 
 | 文件 | 说明 | 规格在哪 |
 |---|---|---|
-| `installer/mdviewer-assoc.cs` + `.exe` | 文档关联守护（系统 csc 编译） | `specs/10-架构/01-目录分层与落点.md` 的「关联注册范围」 |
-| `installer/md-launcher.cs` | 便携版 C# 启动器 | `specs/10-架构/02-启动时序.md` 的「启动期能力检测必须报真话」⑤ |
+| `installer/mdviewer-assoc.cs` + `.exe` | 文档关联守护（系统 csc 编译；只接管 `.md` / `.txt`） | `specs/10-架构/01-目录分层与落点.md` 的「关联注册范围」 |
 | `installer/mdviewer.iss` | Inno Setup 安装器脚本 | `tools/pack/README.md` |
 | `installer/assets/mdviewer-icon*.svg` + `mdviewer.ico` | 应用与文件图标（ico 由 `tools/icon/` 生成，勿手改） | `specs/60-视觉与排版/00-视觉总则.md` 的「应用图标」 |
-| `installer/WebView2RuntimeX64.exe` | WebView2 离线运行时（不入库，fwlink 2099617 重下） | — |
 | `dist-app/` | 打包负载与安装包（不入库，唯一生成物落点） | `specs/10-架构/01-目录分层与落点.md` 的「便携包落点约束」 |
 
 `installer/legacy/` 已删除，**不要重建**。

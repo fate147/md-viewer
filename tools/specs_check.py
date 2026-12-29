@@ -32,10 +32,10 @@ FEATURE_SYMBOLS: dict[str, list[tuple[str, str]]] = {
     "F01": [("src/assets/app.js", "toggleMode")],
     "F03": [("src/assets/app.js", "setTabs")],
     "F05": [("src/assets/reader.js", "MDV.buildOutline")],
-    "F06": [("src/services/export.py", "to_html")],
-    "F08": [("src/core/fileio.py", "ENCODINGS")],
-    "F09": [("src/core/theme.py", "css_vars")],
-    "F10": [("src/actions.py", "_save_recent")],
+    "F06": [("src/shell/MainWindow.xaml.cs", "BuildExportHtmlAsync")],
+    "F08": [("src/shell/Core/EncodingIo.cs", "Encodings")],
+    "F09": [("src/shell/Core/Theme.cs", "CssVars")],
+    "F10": [("src/shell/Core/AppConfig.cs", "AddRecent")],
     "F21": [
         ("src/assets/toc.js", "MDV.refreshToc"),
         ("src/assets/reader.js", "MDV.buildOutline"),
@@ -48,18 +48,7 @@ FEATURE_SYMBOLS: dict[str, list[tuple[str, str]]] = {
         ("src/assets/app.css", "line-break: strict"),
         ("src/assets/app.css", "text-spacing-trim"),
     ],
-    "F24": [("src/ui/win_chrome.py", "apply_custom")],
-    "F26": [
-        ("src/services/tts.py", "class TTSController"),
-        ("src/assets/app.js", "MDV.setTtsState"),
-    ],
-    "F27": [
-        ("src/core/filetypes.py", "def detect"),
-        ("src/assets/reader.js", "MDV.renderPlain"),
-        ("src/assets/app.js", "renderBinaryDoc"),
-        ("src/core/ebook.py", "_zip_read"),
-        ("src/assets/app.js", "renderImageDoc"),
-    ],
+    "F24": [("src/shell/MainWindow.xaml.cs", "ApplyShellColors")],
 }
 
 # 规格正文的流水特征（机制文档本身在讲「禁止写什么」，豁免）
@@ -68,12 +57,8 @@ FLOW_EXEMPT = {"90-机制/00-SDD自维护机制.md"}
 
 # 第三方库文件（不在本仓库，允许被规格引用却不做存在性校验）。
 # 新增条目须注明来源库，避免这里变成「什么都往里塞」的垃圾桶。
-THIRD_PARTY = {
-    "netfx.py",          # clr-loader
-    "ffi/__init__.py",   # clr-loader
-    "winforms.py",       # pywebview 平台层
-    "tkwebview2.py",     # tkwebview2
-}
+# v4 起页面侧不再有 Python 第三方库；如再引入请在这里登记。
+THIRD_PARTY: set[str] = set()
 
 
 def read(rel_path: str) -> str | None:

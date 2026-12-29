@@ -1,12 +1,11 @@
 ﻿// MD Viewer 关联守护 + 安装器（无第三方依赖，用系统自带 csc.exe 编译）
 //
-//   mdviewer-assoc.exe --install <onedir目录>   就地注册该目录里的 md-viewer.exe 并接管 .md
-//   mdviewer-assoc.exe                          静默重新接管 .md（登录时由 Run 项自动调用）
+//   mdviewer-assoc.exe --install <onedir目录>   就地注册该目录里的 MDViewer.exe 并接管 .md/.txt
+//   mdviewer-assoc.exe                          静默重新接管 .md/.txt（登录时由 Run 项自动调用）
 //   mdviewer-assoc.exe --uninstall              撤销关联守护与自启项（不删除程序文件）
 //
-// 存在的原因：md-viewer.exe 只在自身启动时注册关联（src/main.pyw:81），而 WorkBuddy 这类
-// Electron 应用每次启动都会重写 .md 的默认程序。UserChoice 优先级高于 Classes\.md，
-// 本程序实现 Windows 的 UserChoice 哈希校验，在登录时把关联夺回来。
+// 存在的原因：Electron 应用每次启动都会重写 .md 的默认程序。UserChoice 优先级高于
+// Classes\.md，本程序实现 Windows 的 UserChoice 哈希校验，在登录时把关联夺回来。
 //
 // 注册表一律用 P/Invoke 以最小权限（KEY_SET_VALUE / KEY_READ）打开：
 // .NET 的 RegistryKey.CreateSubKey 请求 KEY_ALL_ACCESS，会被这些键的 ACL 直接拒绝。
@@ -24,9 +23,9 @@ static class MdAssoc
     struct Pair { public uint A; public uint B; public Pair(uint a, uint b) { A = a; B = b; } }
 
     const string ProgId = "mdfile";
-    // 接管的扩展名（图片 png/jpg/gif/webp/bmp/svg/ico、网页、表格、压缩包一律不接管）
+    // 接管的扩展名（图片、网页、PDF、电子书、表格、压缩包一律不接管；v4 减配为 .md/.txt）
     static readonly string[] Exts = {
-        ".md", ".txt", ".log", ".pdf", ".epub", ".mobi", ".azw3", ".azw", ".rtf", ".odt", ".fb2"
+        ".md", ".txt"
     };
     static string ProgIdFor(string ext)
     {
@@ -48,7 +47,7 @@ static class MdAssoc
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     const string RunValueName = "MDViewerAssoc";
     const string ConfigName = "mdviewer-app.txt";
-    const string ExeName = "md-viewer.exe";
+    const string ExeName = "MDViewer.exe";
 
     // Windows UserChoice 哈希的固定盐值（公开逆向所得）
     const string GuidStr =
@@ -320,8 +319,8 @@ static class MdAssoc
         string cmd = "\"" + exePath + "\" \"%1\"";
         string icon = "\"" + exePath + "\",0";
 
-        SetString(@"Software\Classes\Applications\md-viewer.exe\shell\open\command", null, cmd);
-        SetString(@"Software\Classes\Applications\md-viewer.exe", "FriendlyAppName", AppName);
+        SetString(@"Software\Classes\Applications\MDViewer.exe\shell\open\command", null, cmd);
+        SetString(@"Software\Classes\Applications\MDViewer.exe", "FriendlyAppName", AppName);
         SetString(CapKey + @"\Capabilities", "ApplicationName", AppName);
         SetString(CapKey + @"\Capabilities", "ApplicationDescription", "Markdown 阅读与编辑器（兼看文本 / PDF / 电子书）");
         SetString(CapKey + @"\Capabilities", "ApplicationIcon", icon);

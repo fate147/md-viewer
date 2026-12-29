@@ -13,8 +13,10 @@
   var manual = null;      // 用户手动覆盖三态：true=显示(粘性) / false=隐藏(仅当前模式) / null=无覆盖
   var tocMode = "auto";   // auto|always|never（Python 经 setTocMode 下发，specs/30-数据与契约/01-配置字段.md 「目录侧栏配置」）
   var configHide = false; // 配置里显式 toc_visible=false（无手动覆盖时持久关闭，直到用户再次切换）
-  var _lastDocMode = null; // 上次排版模式（doc=true/book=false），用于「手动隐藏仅当前模式」复位
+  var _lastLayout = null; // 上次排版模式，用于「手动隐藏仅当前模式」复位
   var _rows = [];      // 扁平化行（卷/章）
+  var _renderedOutline = null;  // reader 在切文档或重建大纲时换数组，重测位置时只更新坐标
+  var _visibleItems = new Map();
   var _winFrom = 0;    // 当前窗口化的可见范围
   var _winTo = 0;
   var _lastActiveId = null;   // 上次高亮的 id（避免重复动 DOM）
@@ -114,7 +116,7 @@
 
   // 大纲条目数（两个分支共用）
   function outlineCount() {
-    try { MDV.outlineTree(); } catch (e) {}
+    MDV.ensureOutline();
     var n = (MDV.outline && MDV.outline.length) || 0;
     if (!n) {
       var reader = document.getElementById("reader");
@@ -124,7 +126,7 @@
   }
 
   // 是否应显示（手动三态 > toc_mode(always/never) > auto，specs/30-数据与契约/01-配置字段.md 「目录侧栏配置」）
-  function shouldShow(isDocMode) {
+  function shouldShow(layout) {
     if (manual !== null) return manual;   // 手动覆盖优先（显示粘性 / 隐藏仅当前模式）
     if (tocMode === "always") return true;
     if (tocMode === "never") return false;
@@ -132,26 +134,47 @@
     // 无大纲时不常驻空目录（提示"无目录"仅在手动打开时出现）
     var n = outlineCount();
     if (!n) return false;
-    if (!isDocMode) return true;          // auto：有大纲的书卷显示
-    // 文档模式：长文档（大纲条目多）才显示；短文档直接展示内容
+    if (layout === "note") return false;
+    if (document.body.classList.contains("chrome-native")) {
+      // 自动打开时给右侧抽屉留够空间。手动打开仍可在任意窗口覆盖。
+      var reader = document.getElementById("reader");
+      var sample = reader.querySelector(".plain-text, :scope > :not(.md-block), .md-block > *");
+      var drawer = parseFloat(getComputedStyle(el).width);
+      var width = layout === "doc" ? 1200 : sample ? sample.getBoundingClientRect().width : reader.clientWidth;
+      if (reader.clientWidth < width + 2 * (drawer + 16)) return false;
+    }
+    if (layout === "book") return true;
     return n >= DOC_TOC_MIN;
   }
 
-  // 由 app.js 在每次渲染 / 切换排版模式后调用
-  MDV.refreshToc = function (isDocMode) {
+  // hidden 决定最终显示状态，退场期间 inert 立即释放键鼠交互。
+  function displayToc(show) {
+    var changed = visible !== show;
+    visible = show;
+    el.inert = !show;
+    el.hidden = !show;
+    if (changed && MDV.onTocVisibilityChanged) MDV.onTocVisibilityChanged();
+    if (show) { render(); syncActive(); }
+    return show;
+  }
+
+  window.addEventListener("resize", function () {
+    if (el && manual === null && tocMode === "auto" && !el.parentElement.hidden) {
+      var reader = document.getElementById("reader");
+      if (reader.clientWidth) MDV.refreshToc(reader.dataset.layout);
+    }
+  });
+
+  MDV.refreshToc = function (layout) {
     if (!el) return;
-    // 手动「隐藏」只作用于当前排版模式：模式切换（doc↔book）时复位为无覆盖（「目录侧栏配置」）
-    if (_lastDocMode !== null && _lastDocMode !== isDocMode && manual === false) {
+    if (el.parentElement.hidden) return displayToc(false);
+    // 手动「隐藏」只作用于当前排版模式：模式切换时复位为无覆盖（「目录侧栏配置」）
+    if (_lastLayout !== null && _lastLayout !== layout && manual === false) {
       manual = null;
       saveManual(null);
     }
-    _lastDocMode = isDocMode;
-    var show = shouldShow(isDocMode);
-    el.hidden = !show;
-    visible = show;
-    if (!show) return;
-    render();
-    syncActive();
+    _lastLayout = layout;
+    displayToc(shouldShow(layout));
   };
 
   // 下行入口（specs/30-数据与契约/00-桥协议.md 「目录下行方法」）：只承载显示/隐藏状态
@@ -161,15 +184,11 @@
   // 直接返回 true、跳过 auto 判定，于是文档模式也永远显示目录，且状态被持久化。
   MDV.initTocVisible = function (defaultVisible) {
     var reader = document.getElementById("reader");
-    var isDoc = !!(reader && reader.classList.contains("doc-mode"));
-    _lastDocMode = isDoc;
+    var layout = reader && reader.dataset.layout;
+    _lastLayout = layout;
     // 无手动覆盖时，配置显式 false 记为持久关闭；startup 下发 true 不粘性（交 auto/toc_mode）
     configHide = (manual === null && defaultVisible === false);
-    var show = shouldShow(isDoc);
-    el.hidden = !show;
-    visible = show;
-    if (show) { render(); syncActive(); }
-    return show;
+    return displayToc(shouldShow(layout));
   };
 
   // 下发目录显示模式 auto|always|never（2026-11-02，specs/30-数据与契约/01-配置字段.md 「目录侧栏配置」）
@@ -180,11 +199,8 @@
     if (clearManual) { manual = null; configHide = false; saveManual(null); }
     if (!el) return tocMode;
     var reader = document.getElementById("reader");
-    var isDoc = !!(reader && reader.classList.contains("doc-mode"));
-    var show = shouldShow(isDoc);
-    el.hidden = !show;
-    visible = show;
-    if (show) { render(); syncActive(); }
+    var layout = reader && reader.dataset.layout;
+    displayToc(!el.parentElement.hidden && shouldShow(layout));
     return tocMode;
   };
 
@@ -194,15 +210,13 @@
     configHide = false;          // 用户手动切换优先于配置默认
     saveManual(manual);
     var reader = document.getElementById("reader");
-    var isDoc = !!(reader && reader.classList.contains("doc-mode"));
-    _lastDocMode = isDoc;        // 记录当前模式，避免同模式的 refreshToc 误复位
-    el.hidden = !manual;
-    visible = manual;
-    if (manual) { render(); syncActive(); }
-    return manual;
+    var layout = reader && reader.dataset.layout;
+    _lastLayout = layout;        // 记录当前模式，避免同模式的 refreshToc 误复位
+    return displayToc(manual);
   };
 
   MDV.isTocVisible = function () { return visible; };
+  MDV.tocRule = function () { return tocMode; };
 
   // 菜单/面板态文案（app.js 的「当前：…」只读行消费）
   MDV.tocStateLabel = function () {
@@ -214,14 +228,24 @@
   };
 
   function render() {
+    // 抽屉反复开合与坐标重测可复用同一批行，不中断活动项的焦点与动画。
+    if (_renderedOutline === MDV.outline && MDV._outlineMeasured) {
+      if (_rows.length > TOC_MAX_ITEMS) windowize();
+      return;
+    }
     var tree = MDV.outlineTree();
-    bodyEl.innerHTML = "";
+    _renderedOutline = MDV.outline;
     // 内容已换：使 id→行号缓存失效（2026-11-02 修 BUG-2：此前只在行数变化时失效，
     // 切到行数相同的另一文档会沿用旧映射，导致目录高亮丢失）
     _rowIndex = null;
     _rowIndexLen = -1;
+    // 清空节点后即使可见范围未变，也必须重建长目录的首个可见窗口。
+    _winFrom = _winTo = 0;
+    _activeEl = null;
 
     if (!tree.length) {
+      bodyEl.replaceChildren();
+      _visibleItems.clear();
       emptyEl.hidden = false;
       emptyEl.textContent = "无目录";
       _rows = [];
@@ -248,44 +272,49 @@
     } else {
       windowize();                    // 长目录：只渲染可见窗
     }
+    _winRedrawn = true;              // DOM 已重建：强制下一次 syncActive 重新打高亮（renderActiveReader 会连调两次 refreshToc）
   }
 
   // 只渲染 [from, to) 行，前后用等高占位撑出滚动范围
   function renderRange(from, to) {
-    bodyEl.innerHTML = "";
+    var fragment = document.createDocumentFragment();
+    var focusId = bodyEl.contains(document.activeElement) ? document.activeElement.dataset.id : null;
+    _visibleItems.clear();
     if (from > 0) {
       var padTop = document.createElement("div");
       padTop.className = "toc-pad";
       padTop.style.height = (from * TOC_ROW_H) + "px";
-      bodyEl.appendChild(padTop);
+      fragment.appendChild(padTop);
     }
     for (var i = from; i < to; i++) {
-      bodyEl.appendChild(nodeRow(_rows[i].node, _rows[i].isVol));
+      var row = nodeRow(_rows[i].node, _rows[i].isVol);
+      fragment.appendChild(row);
+      if (row.dataset.id) _visibleItems.set(row.dataset.id, row);
     }
     if (to < _rows.length) {
       var padBot = document.createElement("div");
       padBot.className = "toc-pad";
       padBot.style.height = ((_rows.length - to) * TOC_ROW_H) + "px";
-      bodyEl.appendChild(padBot);
+      fragment.appendChild(padBot);
     }
+    bodyEl.replaceChildren(fragment);
+    if (focusId && _visibleItems.has(focusId)) _visibleItems.get(focusId).focus({ preventScroll: true });
   }
 
   // 按侧栏滚动位置计算可见窗（上下各预渲染 20 行）
   function windowize() {
     var vh = el.clientHeight || 600;
-    var start = Math.floor(el.scrollTop / TOC_ROW_H) - 20;
-    var end = Math.ceil((el.scrollTop + vh) / TOC_ROW_H) + 20;
-    start = Math.max(0, start);
-    end = Math.min(_rows.length, end);
-
-    // 2026-11-02 性能：原实现每次滚动都整表重建（innerHTML="" + 重造几十个节点），
-    // 而滚动每 ~36px 触发一次 —— 拖动明显卡顿。改为窗口未移动超过一屏缓冲时不重建。
-    var step = Math.max(10, Math.floor(vh / TOC_ROW_H / 3));
-    var unchanged = _winTo > _winFrom &&
-                    start >= _winFrom && start < _winFrom + step &&
-                    end <= _winTo && end > _winTo - step;
-    if (unchanged) return;
-
+    // 刚换文档时滚动条可能还在旧目录的末尾。先按新行数限定可见范围。
+    var top = Math.max(0, Math.min(el.scrollTop, _rows.length * TOC_ROW_H - vh));
+    var first = Math.floor(top / TOC_ROW_H);
+    var last = Math.ceil((top + vh) / TOC_ROW_H);
+    var buffer = 20;
+    // 比较可见行与已预渲染的窗口，滚过半个缓冲区才补下一批。
+    if (_winTo > _winFrom &&
+        (_winFrom === 0 || first >= _winFrom + buffer / 2) &&
+        (_winTo === _rows.length || last <= _winTo - buffer / 2)) return;
+    var start = Math.max(0, first - buffer);
+    var end = Math.min(_rows.length, last + buffer);
     renderRange(start, end);
     _winFrom = start;
     _winTo = end;
@@ -328,6 +357,13 @@
     if (!visible) return;
     var sec = MDV.currentSection();
     var wantId = sec.chapterId || sec.volumeId || null;
+    // 首屏没有滚动到任何章节时，默认高亮第一章（否则目录看起来“没有选中”）
+    if (!wantId && _rows.length) {
+      for (var k = 0; k < _rows.length; k++) {
+        if (!_rows[k].isVol) { wantId = _rows[k].node.id; break; }
+      }
+      if (!wantId) wantId = _rows[0].node.id;
+    }
     if (!wantId) return;
 
     // 当前章没变：仅当窗口刚重绘过，才需要补一次高亮
@@ -365,15 +401,10 @@
       _activeEl.classList.remove("active");
       _activeEl.setAttribute("aria-selected", "false");
     }
-    _activeEl = null;
-    var items = bodyEl.querySelectorAll(".toc-item");
-    for (var j = 0; j < items.length; j++) {
-      if (items[j].getAttribute("data-id") === wantId) {
-        items[j].classList.add("active");
-        items[j].setAttribute("aria-selected", "true");
-        _activeEl = items[j];
-        break;
-      }
+    _activeEl = _visibleItems.get(wantId) || null;
+    if (_activeEl) {
+      _activeEl.classList.add("active");
+      _activeEl.setAttribute("aria-selected", "true");
     }
 
     if (_activeEl && !userBusy) {

@@ -25,27 +25,22 @@
 </script>
 </head>
 <body>
-<div id="appbar">
-  <div id="win-title" data-drag="1">MD Viewer</div>
-  <div id="menubar"></div>
-  <div id="win-dragspace" data-drag="1"></div>
-  <div id="win-controls">
-    <button id="win-min" class="win-btn" title="最小化">&#8211;</button>
-    <button id="win-max" class="win-btn" title="最大化">&#9633;</button>
-    <button id="win-close" class="win-btn win-close" title="关闭">&#10005;</button>
-  </div>
-</div>
 <div id="tabbar" hidden role="tablist" aria-label="打开的文件"></div>
 <div id="start" hidden>
   <div class="start-wrap">
+    <div class="start-mark">M</div>
     <div class="start-brand">MD Viewer</div>
     <div class="start-tag">无干扰的 Markdown 阅读 &amp; 写作</div>
+    <div class="start-drop" id="start-drop">
+      <div class="start-drop-main">把 .md / .txt 拖到这里</div>
+      <div class="start-drop-hint">或按 Ctrl+O 打开文件</div>
+    </div>
     <div class="start-actions">
-      <button type="button" class="start-btn" data-action="open">
+      <button type="button" class="start-btn primary" data-action="open">
         <span class="start-btn-title">打开文件…</span>
         <span class="start-btn-hint">Ctrl+O</span>
       </button>
-      <button type="button" class="start-btn" data-action="new">
+      <button type="button" class="start-btn secondary" data-action="new">
         <span class="start-btn-title">新建文档</span>
         <span class="start-btn-hint">Ctrl+N</span>
       </button>
@@ -63,22 +58,10 @@
   <div id="editor-host"></div>
   <div id="reader" class="md-body" hidden></div>
 </div>
-<div id="ttsbar" hidden aria-label="语音播报">
-  <button type="button" id="tts-play" class="tts-btn" title="朗读全文（Ctrl+Shift+L）">&#9654;</button>
-  <button type="button" id="tts-pause" class="tts-btn" title="暂停 / 继续">&#10074;&#10074;</button>
-  <button type="button" id="tts-stop" class="tts-btn" title="停止朗读（Ctrl+Shift+K）">&#9632;</button>
-  <span id="tts-progress" class="tts-progress"></span>
-  <button type="button" id="tts-cache" class="tts-btn tts-cache" title="缓存本文档音频（默认关）">&#128190;</button>
-</div>
-<div id="statusbar">
-  <span id="mode-chip" hidden title="F2 切换编辑 ⇄ 阅读">阅读</span>
-  <span id="status-left"></span>
-  <span id="status-mid" aria-live="polite"></span>
-  <span id="status-right"></span>
-</div>
 <div id="palette" hidden>
   <div id="palette-box" role="dialog" aria-label="命令面板">
-    <input id="palette-input" placeholder="输入命令…（Ctrl+K）" autocomplete="off" aria-label="命令面板">
+    <input id="palette-input" placeholder="输入命令…（Ctrl+K）" autocomplete="off" aria-label="命令面板"
+           role="combobox" aria-expanded="false" aria-controls="palette-list" aria-autocomplete="list">
     <div id="palette-list" role="listbox"></div>
   </div>
 </div>
@@ -91,21 +74,12 @@
     <div id="help-list"></div>
   </div>
 </div>
-<div id="resize-edges">
-  <div class="rz rz-n" data-rz="n"></div>
-  <div class="rz rz-s" data-rz="s"></div>
-  <div class="rz rz-w" data-rz="w"></div>
-  <div class="rz rz-e" data-rz="e"></div>
-  <div class="rz rz-nw" data-rz="nw"></div>
-  <div class="rz rz-ne" data-rz="ne"></div>
-  <div class="rz rz-sw" data-rz="sw"></div>
-  <div class="rz rz-se" data-rz="se"></div>
-</div>
 <script src="marked.min.js"></script>
 <script src="highlight.min.js"></script>
 <script src="cm6.bundle.js"></script>
 <script src="editor.js"></script>
 <script src="reader.js"></script>
+<script src="typography.js"></script>
 <script src="toc.js"></script>
 <script src="shortcuts.js"></script>
 <script src="app.js"></script>

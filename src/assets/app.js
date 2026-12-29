@@ -1,9 +1,7 @@
 // 单页客户端（app.js）：桥协议 + 标签 + 编辑/阅读切换。
 //
-// 桥的两条方向（与 Python 侧 ui/web_client.py 对应）：
-// - 下行：Python 经 evaluate_js 调 window.__app.*（内容按 100K 字符分块）；
-// - 上行：Python 常驻轮询 window.__drain() 取事件与状态（.NET 回调线程
-//   只允许入队，一切状态变更在 Tk 主线程做——铁律）。
+// WinUI 经 WebView2 调 window.__app.*。标题栏状态即时推送，
+// 完整 __drain() 保留按序取业务事件和统计的职责。
 (function () {
   "use strict";
   var C = window.MDVC;
@@ -32,7 +30,7 @@
     docs: new Map(),
     activeId: null,
     mode: "reader",        // "reader" | "editor"
-    readingMode: "auto",   // "auto" | "book" | "doc"（Python 配置下发）
+    readingMode: "auto",   // 新标签的兼容默认
     pendingId: null,
     pendingMeta: null,
     pending: "",           // 分块接收缓冲
@@ -41,37 +39,50 @@
     renderedRev: { id: null, rev: -1 }, // 阅读区 DOM 当前归属（单值，「阅读层渲染归属」）
   };
 
-  // 滚动换章时轻量通知 Python（复用 events 通道，不新增桥方法）
-  MDV.emitSection = function () {
-    var sec = MDV.currentSection ? MDV.currentSection() : null;
-    if (!sec) return;
-    pushEvent({ type: "section", volume: sec.volume, chapter: sec.chapter,
-                percent: sec.percent });
-  };
-
+  // 业务消息不等下一帧，状态栏随绘制合并。没有变化时不访问桥。
+  var businessPending = false, displayPending = false, sectionStale = false;
   function pushEvent(ev) {
-    var n = state.events.length;
-    if (ev.type === "docChanged" && n && state.events[n - 1].type === "docChanged") {
-      return; // 连击合并，Python 每 150ms 才收一次
-    }
     state.events.push(ev);
+    if (businessPending || !window.chrome || !window.chrome.webview) return;
+    businessPending = true;
+    queueMicrotask(function () {
+      businessPending = false;
+      if (state.events.length) window.chrome.webview.postMessage(window.__drain(false, true));
+    });
   }
 
-  // ---------------- 编辑器回调 ----------------
-  MDV.createEditor(editorHost, function (u) {
+  function scheduleDisplay(stats) {
+    if (stats) state.statsStale = true;
+    if (displayPending || !window.chrome || !window.chrome.webview) return;
+    displayPending = true;
+    requestAnimationFrame(function () {
+      displayPending = false;
+      if (state.activeId != null) window.chrome.webview.postMessage(window.__drain());
+    });
+  }
+
+  MDV.emitSection = function () {
+    if (state.mode !== "reader") return;
+    sectionStale = true;
+    scheduleDisplay(false);
+  };
+
+  function onEditorUpdate(u) {
+    var d = state.docs.get(state.activeId);
+    if (!d || !d.st) return;
+    d.st = u.state;
     if (u.docChanged) {
-      var d = state.docs.get(state.activeId);
-      if (d) {
-        d.dirty = true;
-        d.rev++;
-        d.st = u.state;   // 文本拉取读 d.st，必须在每次变更时回写
-      }
-      state.statsStale = true;
-      pushEvent({ type: "docChanged" });
+      d.dirty = true;
+      d.rev++;
+      d.docMode = undefined;
+      d.detectedLayout = null;
+      if (d.stats) adjustStats(d.stats, u);
+      MDV.dropParseCache(d);
+      pushEvent({ type: "docChanged", id: state.activeId, rev: d.rev });
       renderTabDots();
     }
-    if (u.selectionSet) state.statsStale = true;
-  });
+    if (u.docChanged || u.selectionSet) scheduleDisplay(true);
+  }
 
   function docText(id) {
     var d = state.docs.get(id);
@@ -88,13 +99,22 @@
 
   // 大文档按需建编辑态（「大文档文本权威与按需编辑态」）：真正要编辑时才为整篇建 EditorState
   function ensureState(d) {
-    if (d && !d.st) d.st = MDV.stateFromDoc(d.raw || "");
-    return d ? d.st : null;
+    if (!MDV.view) MDV.createEditor(editorHost, onEditorUpdate);
+    if (!d.st) {
+      d.st = MDV.stateFromDoc(d.raw || "");
+      d.raw = null;
+      if (d.stats) d.stats.chars = d.st.doc.length;
+    }
+    return d.st;
   }
 
-  function emptyState() {
-    if (!MDV._emptyState) MDV._emptyState = MDV.stateFromDoc("");
-    return MDV._emptyState;
+  function saveView() {
+    var d = state.docs.get(state.activeId);
+    if (!d) return;
+    if (state.mode === "editor" && MDV.view) {
+      d.st = MDV.view.state;
+      d.editorScroll = MDV.view.scrollDOM.scrollTop;
+    } else d.readerScroll = readerEl.scrollTop;
   }
 
   // ---------------- 模式切换（F2：同页显隐互换，无导航） ----------------
@@ -103,6 +123,9 @@
     editorHost.hidden = mode !== "editor";
     readerEl.hidden = mode !== "reader";
     updateModeChip();
+    scheduleHeaderState();
+    sectionStale = mode === "reader";
+    scheduleDisplay(true);
   }
 
   // 超大书卷禁止进编辑态（specs/40-功能域/00-阅读渲染与长文档.md 「超大书卷禁止进入编辑态」，2026-11-02）
@@ -121,8 +144,9 @@
     var len = docLength(state.activeId);
     if (len > F2_EDIT_HARD_CHARS) return true;
     if (len <= F2_EDIT_MAX_CHARS) return false;
-    // 只拦书卷模式；文档模式（技术文档）通常标题少、行数少，允许编辑
-    return !isDocModeNow();
+    if (d.docMode === undefined)
+      d.docMode = d.kind === "markdown" && MDV.detectDocMode(docText(state.activeId));
+    return !d.docMode;
   }
 
   // 统一「进入编辑态」入口：F2/菜单/查找替换等所有入口都必须过 「超大书卷禁止进入编辑态」 守卫，
@@ -144,45 +168,30 @@
     return true;
   }
 
-  MDV.toggleMode = function () {
-    var d0 = state.docs.get(state.activeId);
-    if (state.mode === "reader" &&
-        (!d0 || (d0.kind !== "markdown" && d0.kind !== "text"))) {
-      pushEvent({ type: "toast", text: "该文件类型不支持编辑" });
-      return;                              // specs/40-功能域/04-多格式文件查看.md 「编辑与写盘护栏」
-    }
-    if (state.mode === "reader" && tooLargeForEditor()) {
-      pushEvent({ type: "toast", text: "文档过大，暂不支持编辑（" +
-        Math.round(docLength(state.activeId) / 10000) + " 万字）" });
-      return;   // 保持阅读态
-    }
-    if (state.mode === "reader") {
-      ensureState(state.docs.get(state.activeId));
-      setMode("editor");
-      return;
-    }
-    setMode("reader");
+  MDV.toggleMode = function (target) {
+    // 标题栏指定目标，F2 和命令面板不带目标。被拒绝时不预先移动选中块。
+    if (target === state.mode) return;
+    if (state.mode === "reader") enterEditor();
+    else setMode("reader");
   };
 
   function setMode(mode) {
     var d = state.docs.get(state.activeId);
     if (!d) return;
     var leaving = state.mode;
-    if (leaving === "editor") d.editorScroll = MDV.view.scrollDOM.scrollTop;
-    else d.readerScroll = readerEl.scrollTop;
+    saveView();
 
     if (mode === "reader") {
-      applyReadingClass();
       if (readerShows(state.activeId, d.rev)) {
+        applyReadingClass();
         readerEl.scrollTop = d.readerScroll;
       } else {
-        renderActiveReader();
+        renderActiveReader(leaving === "editor");
       }
     } else {
       // 「大文档文本权威与按需编辑态」：大文档的 EditorState 是进编辑态的这一刻才建的，必须装进视图
       MDV.view.setState(ensureState(d));
-      var text2 = docText(state.activeId);
-      var line = MDV.anchorLineFromReader(text2);
+      var line = readerShows(state.activeId, d.rev) ? MDV.anchorLineFromReader(docText(state.activeId)) : 1;
       var l = MDV.view.state.doc.line(Math.min(line, MDV.view.state.doc.lines));
       MDV.view.dispatch({ selection: { anchor: l.from }, scrollIntoView: true });
       swapVisibility(mode);
@@ -202,127 +211,29 @@
     return state.renderedRev.id === id && state.renderedRev.rev === rev;
   }
 
-  // 代码类扩展名：只有这些按等宽排版，其余纯文本按正文排版
-  var CODELIKE_EXT = /\.(py|pyw|js|mjs|cjs|ts|tsx|jsx|json|jsonc|css|scss|less|c|h|cc|cpp|hpp|cs|java|kt|go|rs|rb|php|swift|lua|pl|r|sh|bash|bat|cmd|ps1|sql|xml|yml|yaml|toml|ini|cfg|conf|vue|svelte|gradle|cmake)$/i;
+  MDV.readerDocument = function () { return state.docs.get(state.activeId); };
 
-  function renderActiveReader() {
-    var d = state.docs.get(state.activeId);
+  function renderActiveReader(fromEditor) {
+    var id = state.activeId, d = state.docs.get(id);
     if (!d) return;
-    var kind = d.kind || "markdown";
-    if (kind === "image") {
-      renderImageDoc(d);
-    } else if (kind === "pdf") {
-      renderPdfDoc(d);
-    } else if (kind === "html") {
-      renderHtmlDoc(d);
-    } else if (kind === "binary") {
-      renderBinaryDoc(d);
-    } else {
-      applyReadingClass();
-      var text = docText(state.activeId);
-      // specs/40-功能域/04-多格式文件查看.md 「text 渲染」：text 走纯文本渲染，markdown 走原管线
-      if (kind === "text") {
-        // 代码/配置用等宽；.txt/.log 这类正文用正文字体（specs/40-功能域/04-多格式文件查看.md 「text 渲染」）
-        var codeLike = CODELIKE_EXT.test(d.name || "");
-        MDV.renderPlain(text, d.baseDir, { mono: codeLike });
-      }
-      else MDV.renderReader(text, d.baseDir);   // markdown 与 ebook（已抽成 md）同一路径
-      var cur = MDV.view.state.selection.main.head;
-      var line0 = MDV.view.state.doc.lineAt(cur).number - 1;
-      MDV.anchorReaderFromEditor(text, line0);
+    var text = docText(id);
+    applyReadingClass(true, text);
+    if (d.kind === "text") MDV.renderPlain(text, d.baseDir);
+    else MDV.renderReader(text, d.baseDir);
+    var owner = state.renderedRev = { id: id, rev: d.rev };
+    MDV.refreshToc(readerEl.dataset.layout);
+    if (fromEditor && d.st) {
+      var line = d.st.doc.lineAt(d.st.selection.main.head).number - 1;
+      MDV.anchorReaderFromEditor(text, line);
     }
-    state.renderedRev = { id: state.activeId, rev: d.rev };
-    var textKind = (kind === "markdown" || kind === "text" || kind === "ebook");
-    var docMode = (kind === "markdown") && isDocModeNow();
-    if (textKind) {
-      // 渲染后目录随绘制更新（「大纲索引唯一数据源」：大纲唯一来源）
-      MDV.refreshToc(docMode);
-      requestAnimationFrame(function () {
-        MDV.remeasureOutline();
-        MDV.refreshToc(docMode);
-      });
-    } else if (tocEl) {
-      tocEl.hidden = true;      // 图片/PDF/二进制没有大纲，不占侧栏
-    }
-  }
-
-  // ---- 图片 / 二进制视图（specs/40-功能域/04-多格式文件查看.md 「image 渲染」/「binary 不渲染」）----
-  function humanSize(n) {
-    n = +n || 0;
-    if (n >= 1048576) return (n / 1048576).toFixed(1) + " MB";
-    if (n >= 1024) return (n / 1024).toFixed(1) + " KB";
-    return n + " B";
-  }
-
-  function renderImageDoc(d) {
-    readerEl.innerHTML = "";
-    var wrap = document.createElement("div");
-    wrap.className = "img-view";
-    var img = document.createElement("img");
-    img.alt = d.name || "";
-    img.title = d.name || "";
-    // 图裂了不能只留白：换成提示卡 + 系统打开（specs/40-功能域/04-多格式文件查看.md 「image 渲染」 增补）
-    img.addEventListener("error", function () {
-      renderBinaryDoc({
-        name: d.name, size: d.size, path: d.path,
-        note: "这张图片无法显示：文件可能已损坏，或尺寸超出解码上限。"
-      });
+    requestAnimationFrame(function () {
+      if (owner !== state.renderedRev || id !== state.activeId) return;
+      MDV.remeasureOutline();
+      MDV.refreshToc(readerEl.dataset.layout);
     });
-    img.src = d.src || "";
-    wrap.appendChild(img);
-    readerEl.appendChild(wrap);
   }
 
-  // PDF：页面内 iframe 交给 WebView2 内置查看器（specs/40-功能域/04-多格式文件查看.md 「pdf 渲染」，2026-11-24 实测可用）
-  function renderPdfDoc(d) {
-    readerEl.innerHTML = "";
-    var wrap = document.createElement("div");
-    wrap.className = "pdf-view";
-    var frame = document.createElement("iframe");
-    frame.className = "pdf-frame";
-    frame.src = d.src || "";
-    frame.title = d.name || "PDF";
-    wrap.appendChild(frame);
-    readerEl.appendChild(wrap);
-  }
-
-  // HTML：页面内 iframe 直接渲染（specs/40-功能域/04-多格式文件查看.md 「pdf 渲染」 同族，只读）
-  function renderHtmlDoc(d) {
-    readerEl.innerHTML = "";
-    var wrap = document.createElement("div");
-    wrap.className = "html-view";
-    var frame = document.createElement("iframe");
-    frame.className = "html-frame";
-    frame.src = d.src || "";
-    frame.title = d.name || "HTML";
-    wrap.appendChild(frame);
-    readerEl.appendChild(wrap);
-  }
-
-  function renderBinaryDoc(d) {
-    readerEl.innerHTML = "";
-    var box = document.createElement("div");
-    box.className = "bin-view";
-    var h = document.createElement("h2");
-    h.textContent = d.name || "未命名";
-    var p = document.createElement("p");
-    p.textContent = d.note
-      ? d.note
-      : "该类型不支持在应用内显示（文件大小 " + humanSize(d.size) + "）。";
-    var btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "bin-open";
-    btn.textContent = "用系统默认程序打开";
-    btn.addEventListener("click", function () {
-      pushEvent({ type: "openExternal", path: d.path });
-    });
-    box.appendChild(h);
-    box.appendChild(p);
-    box.appendChild(btn);
-    readerEl.appendChild(box);
-  }
-
-  // ---------------- 文档装载（Python 分块推送） ----------------
+  // 只有完整收到当前标签的所有分片后，才替换活动视图。
   MDV.openDoc = function (id, meta) {
     state.pendingId = id;
     state.pendingMeta = meta || {};
@@ -332,83 +243,67 @@
   MDV.pushChunk = function (s) { state.pending += s; };
 
   MDV.commitDoc = function (id) {
-    if (state.pendingId !== id) return;   // 过期装载，忽略
-    var raw = state.pending;
-    var meta = state.pendingMeta || {};
-    var kind = meta.kind || "markdown";
-    var editable = kind === "markdown" || kind === "text";
-    // specs/40-功能域/00-阅读渲染与长文档.md 「大文档文本权威与按需编辑态」：大文档不建 EditorState —— >F2_EDIT_MAX_CHARS 的文本本来
-    // 就不许编辑（「超大书卷禁止进入编辑态」），建了纯属白付秒级时间与几十 MB 内存；文本留在 raw。
-    // specs/40-功能域/04-多格式文件查看.md：图片/二进制不产生文本，也不建编辑态。
-    var st = (editable && raw.length <= F2_EDIT_MAX_CHARS) ? MDV.stateFromDoc(raw) : null;
+    var meta = state.pendingMeta, raw = state.pending;
+    if (state.pendingId !== id || !meta || meta.length !== raw.length || state.docs.has(id)) return false;
+    saveView();
     var d = {
-      st: st,
-      raw: st ? null : raw,
-      kind: kind,                   // markdown | text | image | binary
-      src: meta.src || "",          // 图片 file URL
-      path: meta.path || "",        // 原始路径（系统打开用）
-      size: meta.size || 0,
-      note: meta.note || "",
-      stats: null,          // 字数缓存（大文档只算一次）
-      docMode: undefined,   // 排版模式判别缓存
-      dirty: false, rev: 0,
-      baseDir: meta.baseDir || "",
-      name: meta.name || "",
-      editorScroll: 0, readerScroll: 0,
+      st: null, raw: raw, kind: meta.kind, path: meta.path || "", size: meta.size || 0,
+      stats: null, docMode: undefined, dirty: false, rev: 0,
+      readingMode: meta.readingMode || state.readingMode, detectedLayout: null,
+      baseDir: meta.baseDir || "", name: meta.name || "", editorScroll: 0, readerScroll: 0
     };
     state.pending = "";
-    state.pendingId = null;
+    state.pendingId = state.pendingMeta = null;
     state.docs.set(id, d);
-    state.renderedRev = { id: null, rev: -1 };   // 归属作废，下次显示必重渲
     state.activeId = id;
-    MDV.view.setState(st || emptyState());
-    MDV.view.scrollDOM.scrollTop = 0;
-    state.statsStale = true;
-    Array.from(tabbar.children).forEach(function (el) {
-      var selected = +el.dataset.id === id;
-      el.classList.toggle("active", selected);
-      el.setAttribute("aria-selected", String(selected));
-      el.tabIndex = selected ? 0 : -1;
-    });
-    setMode((editable && !raw.length) ? "editor" : "reader");
+    uiMeta.readingMode = d.readingMode;
+    state.mode = "reader";
+    if (raw.length) {
+      swapVisibility("reader");
+      renderActiveReader(false);
+      readerEl.scrollTop = 0;
+    } else enterEditor();
+    return true;
   };
 
-  MDV.setDirty = function (id, dirty) {
+  MDV.setDirty = function (id, dirty, rev) {
     var d = state.docs.get(id);
-    if (d) { d.dirty = dirty; renderTabDots(); }
+    if (!d || d.rev !== rev) return false;
+    d.dirty = dirty;
+    renderTabDots();
+    return true;
   };
 
-  // ---------------- 排版模式（书卷 / 文档） ----------------
-  MDV.setReadingMode = function (mode) {
-    state.readingMode = mode || "auto";
-    if (state.mode === "reader") applyReadingClass();
+  MDV.setReadingMode = function (mode, id) {
+    if (!["auto", "note", "book", "article", "doc"].includes(mode)) return;
+    if (id == null) { state.readingMode = mode; return; }
+    var d = state.docs.get(id);
+    if (!d) return;
+    d.readingMode = mode;
+    if (state.activeId !== id) return;
+    uiMeta.readingMode = mode;
+    if (state.mode === "reader") MDV.reflow(readerEl, () => applyReadingClass());
+    scheduleHeaderState();
   };
 
-  function applyReadingClass() {
-    var doc = false;
-    if (state.readingMode === "doc") doc = true;
-    else if (state.readingMode === "auto") {
-      var d = state.docs.get(state.activeId);
-      // 判别结果按标签缓存（「大文档文本权威与按需编辑态」）：全文逐行正则只跑一次
-      if (d && d.docMode === undefined) {
-        d.docMode = MDV.detectDocMode(docText(state.activeId));
-      }
-      doc = d ? !!d.docMode : false;
+  function applyReadingClass(deferToc, text) {
+    var d = state.docs.get(state.activeId);
+    if (!d) return;
+    var layout = d.readingMode;
+    if (layout === "auto") {
+      if (!d.detectedLayout)
+        d.detectedLayout = MDV.detectLayout(text == null ? docText(state.activeId) : text, d.kind, d.name);
+      layout = d.detectedLayout;
     }
-    readerEl.classList.toggle("doc-mode", doc);
-    MDV.refreshToc(doc);
-  }
-
-  // 当前是否文档模式（供 TOC 与状态栏同源判断）
-  function isDocModeNow() {
-    return readerEl.classList.contains("doc-mode");
+    readerEl.dataset.layout = layout;
+    readerEl.classList.toggle("doc-mode", layout === "doc");
+    if (!deferToc) MDV.refreshToc(layout);
   }
 
   MDV.setFont = function (size, family) {
     var root = document.documentElement.style;
     root.setProperty("--ed-size", size + "px");
     root.setProperty("--ed-font", family + ', "Microsoft YaHei UI", serif');
-    root.setProperty("--fs", (size + 2) + "px");
   };
 
   MDV.setTheme = function (vars) {
@@ -419,10 +314,30 @@
     }
   };
 
+  // 纯文本（复制 / 导出纯文本的唯一实现，specs/40-功能域/02「纯文本规则唯一」）
+  MDV.toPlainText = function (md) {
+    var d = document.createElement("div");
+    d.innerHTML = (window.marked ? marked.parse(md || "") : (md || ""));
+    return d.textContent || "";
+  };
+
+  // 导出 HTML：以已渲染的阅读区 DOM 为准（slug / 表格包裹 / hljs 与阅读层同源）
+  MDV.buildExportHtml = function (cssText) {
+    var reader = document.getElementById("reader");
+    var body = reader ? reader.innerHTML : "";
+    var title = document.title || "MD Viewer";
+    return "<!DOCTYPE html>\n<html lang=\"zh-CN\">\n<head>\n<meta charset=\"utf-8\">\n<title>" +
+      title + "</title>\n<style>\n" + (cssText || "") + "\n</style>\n</head>\n<body class=\"md-body\">\n" +
+      body + "\n</body>\n</html>\n";
+  };
+
   // 手动显示/隐藏目录（写 localStorage 逃生阀，见 specs/30-数据与契约/01-配置字段.md 「目录侧栏配置」）
   MDV.toggleToc = function () {
+    if (!state.docs.has(state.activeId)) return false;
     var on = !MDV.isTocVisible();
-    var sec = MDV.currentSection ? MDV.currentSection() : null;
+    // 原生壳下为覆盖式抽屉，正文宽度不变。此时回跳标题会把章中位置拉回章首。
+    var reflow = !document.body.classList.contains("chrome-native");
+    var sec = reflow && MDV.currentSection ? MDV.currentSection() : null;
     var anchorId = sec && (sec.chapterId || sec.volumeId);
     MDV.setTocVisible(on);
     pushEvent({ type: "tocToggle", visible: on });
@@ -436,7 +351,10 @@
   };
 
   MDV.runCmd = function (name) {
+    if (name === "toggleMode") return MDV.toggleMode();
+    if (name === "find" && state.mode !== "editor" && !enterEditor()) return;
     var v = MDV.view;
+    if (!v || state.mode !== "editor" || !state.docs.has(state.activeId)) return;
     switch (name) {
       case "undo": C.undo(v); break;
       case "redo": C.redo(v); break;
@@ -462,12 +380,9 @@
         pushEvent({ type: "clipboardGet" });
         break;
       case "find":
-        // 统一守卫：超大书卷拒绝进入编辑态直接打开搜索（「超大书卷禁止进入编辑态」 / 2026-11-02）
-        if (state.mode !== "editor" && !enterEditor()) break;
         C.openSearchPanel(v);
         break;
       case "closeSearch": C.closeSearchPanel(v); break;
-      case "toggleMode": MDV.toggleMode(); break;
     }
   };
 
@@ -525,7 +440,7 @@
     if (startEl) startEl.hidden = false;
     if (stackEl) stackEl.hidden = true;
     if (tabbar) tabbar.hidden = true;
-    if (tocEl) tocEl.hidden = true;
+    if (tocEl) MDV.refreshToc(readerEl.dataset.layout);
     renderStartRecent();
     updateModeChip();
   }
@@ -541,8 +456,14 @@
     list.forEach(function (t) { ids[t.id] = true; });
     Array.from(state.docs.keys()).forEach(function (id) {
       if (!ids[id]) {
+        var closing = state.docs.get(id);
+        MDV.dropParseCache(closing);
+        if (MDV.view && MDV.view.state === closing.st) MDV.view.setState(MDV.stateFromDoc(""));
         state.docs.delete(id);
-        if (state.renderedRev.id === id) state.renderedRev = { id: null, rev: -1 };
+        if (state.renderedRev.id === id) {
+          state.renderedRev = { id: null, rev: -1 };
+          MDV.clearReader();
+        }
       }
     });
     tabbar.innerHTML = "";
@@ -607,10 +528,7 @@
     if (state.activeId !== null && !state.docs.has(state.activeId)) {
       state.activeId = null;
     }
-    if (state.activeId === null && list.length) {
-      var act = list.filter(function (t) { return t.active; })[0] || list[0];
-      switchActive(act.id);
-    }
+    // 先完成关闭对账，壳侧选定接替标签并装载后再显式激活。
     updateModeChip();
   };
 
@@ -620,23 +538,21 @@
 
   function switchActive(id) {
     if (state.activeId === id) return;
-    var cur = state.docs.get(state.activeId);
-    if (cur) {
-      if (cur.st) cur.st = MDV.view.state;   // 留存编辑状态与撤销历史（大文档无状态）
-      cur.editorScroll = MDV.view.scrollDOM.scrollTop;
-      if (state.mode === "reader") cur.readerScroll = readerEl.scrollTop;
-    }
     var d = state.docs.get(id);
     if (!d) return;
+    saveView();
     state.activeId = id;
-    MDV.view.setState(d.st || emptyState());
-    MDV.view.scrollDOM.scrollTop = d.editorScroll;
-    state.statsStale = true;
-    swapVisibility(state.mode);
-    // 切标签必改 DOM 归属：阅读区只有一份，必须按新标签重渲（「阅读层渲染归属」）
-    if (state.mode === "reader") {
-      renderActiveReader();
-      readerEl.scrollTop = d.readerScroll;   // 恢复该标签自己的阅读位置，不串到上一个
+    uiMeta.readingMode = d.readingMode;
+    // 共享视图只能挂接本标签的编辑缓冲。尚未编辑的标签先以阅读态显示。
+    if (state.mode === "editor" && d.st) {
+      MDV.view.setState(d.st);
+      MDV.view.scrollDOM.scrollTop = d.editorScroll;
+      swapVisibility("editor");
+    } else {
+      state.mode = "reader";
+      swapVisibility("reader");
+      renderActiveReader(false);
+      readerEl.scrollTop = d.readerScroll;
     }
     Array.from(tabbar.children).forEach(function (el) {
       var selected = +el.dataset.id === id;
@@ -675,40 +591,73 @@
     else if (k === "h") { e.preventDefault(); MDV.runCmd("find"); }
     else if (k === "f") { e.preventDefault(); MDV.runCmd("find"); }
     else if (k === "w") { e.preventDefault(); var act = state.activeId; if (act != null) pushEvent({ type: "closeTab", id: act }); return; }
-    else if (k === "l" && e.shiftKey) { e.preventDefault(); pushEvent({ type: "ttsPlay", scope: "full" }); return; }
-    else if (k === "k" && e.shiftKey) { e.preventDefault(); pushEvent({ type: "ttsStop" }); return; }
   });
 
   // ---------------- 统计 ----------------
   function computeStats() {
-    var v = MDV.view;
     var d = state.docs.get(state.activeId);
-    // 有编辑态且视图正持有它 → 用视图（能报真实光标行列）
-    if (!d || !d.st || v.state !== d.st) {
-      if (!d) return { chars: 0, words: 0, line: 1, col: 1 };
-      if (!d.stats) d.stats = countText(docText(state.activeId));
-      return { chars: d.stats.chars, words: d.stats.words, line: 1, col: 1 };
+    if (!d) return null;
+    if (!d.stats) {
+      var text = docText(state.activeId);
+      if (!d.st && d.kind === "text" && MDV.isChunked()) {
+        // 按原文绝对偏移跨块断词。换文档时停止，避免后台标签争用阅读帧。
+        var progress = d.statsProgress || { start: 0, words: 0 };
+        var until = performance.now() + 6;
+        do {
+          var end = Math.min(text.length, progress.start + 65536);
+          progress.words += countWords(text, progress.start, end);
+          progress.start = end;
+        } while (progress.start < text.length && performance.now() < until);
+        if (progress.start < text.length) {
+          d.statsProgress = progress;
+          scheduleDisplay(true);
+          return null;
+        }
+        d.stats = { chars: text.length, words: progress.words };
+        d.statsProgress = null;
+        sectionStale = true;
+      } else {
+        d.stats = { chars: text.length, words: countWords(text, 0, text.length) };
+      }
     }
-    var s = v.state.doc.toString();
-    var cjk = (s.match(/[\u2e80-\u9fff\uf900-\ufaff]/g) || []).length;
-    var latin = (s.replace(/[\u2e80-\u9fff\uf900-\ufaff]/g, " ")
-                  .match(/[A-Za-z0-9_'-]+/g) || []).length;
-    var head = v.state.selection.main.head;
-    var ln = v.state.doc.lineAt(head);
-    return {
-      chars: v.state.doc.length,
-      words: cjk + latin,
-      line: ln.number,
-      col: head - ln.from + 1,
-    };
+    var line = 1, col = 1;
+    if (d.st && state.mode === "editor") {
+      var head = d.st.selection.main.head;
+      var ln = d.st.doc.lineAt(head);
+      line = ln.number;
+      col = head - ln.from + 1;
+    }
+    return { chars: d.stats.chars, words: d.stats.words, line: line, col: col };
   }
 
-  // 全文计数（一次；缓存到 d.stats，specs/40-功能域/00-阅读渲染与长文档.md 「大文档文本权威与按需编辑态」）
-  function countText(s) {
-    var cjk = (s.match(/[\u2e80-\u9fff\uf900-\ufaff]/g) || []).length;
-    var latin = (s.replace(/[\u2e80-\u9fff\uf900-\ufaff]/g, " ")
-                  .match(/[A-Za-z0-9_'-]+/g) || []).length;
-    return { chars: s.length, words: cjk + latin };
+  // 汉字按字计，连续英文、数字、下划线、连字符与单引号只在词首计一次。
+  function latin(c) {
+    return c >= 65 && c <= 90 || c >= 97 && c <= 122 || c >= 48 && c <= 57 ||
+      c === 95 || c === 39 || c === 45;
+  }
+
+  function countWords(s, start, end) {
+    var count = 0, prev = latin(s.charCodeAt(start - 1));
+    for (var i = start; i < end; i++) {
+      var c = s.charCodeAt(i), word = latin(c);
+      if ((word && !prev) || (c >= 0x2e80 && c <= 0x9fff) || (c >= 0xf900 && c <= 0xfaff)) count++;
+      prev = word;
+    }
+    return count;
+  }
+
+  function changedWords(doc, from, to) {
+    // 右侧首字符可能因合并或拆词改变归属，左侧字符只作上下文。
+    var left = Math.max(0, from - 1);
+    var s = doc.sliceString(left, Math.min(doc.length, to + 1));
+    return countWords(s, from - left, s.length);
+  }
+
+  function adjustStats(stats, update) {
+    update.changes.iterChangedRanges(function (a, b, c, d) {
+      stats.words += changedWords(update.state.doc, c, d) - changedWords(update.startState.doc, a, b);
+    });
+    stats.chars = update.state.doc.length;
   }
 
   // 诊断用（只读）：当前活动文档的装载元数据（specs/40-功能域/04-多格式文件查看.md 验证用）
@@ -724,23 +673,40 @@
     };
   };
 
-  // ---------------- 上行：Python 轮询 ----------------
-  window.__drain = function () {
-    var d = state.docs.get(state.activeId);
+  // 同一次切换可能同时改变模式和目录，等同步更新完成后只推送一次。
+  var headerPending = false;
+  function scheduleHeaderState() {
+    if (headerPending || !window.chrome || !window.chrome.webview) return;
+    headerPending = true;
+    queueMicrotask(function () {
+      headerPending = false;
+      if (state.activeId != null) window.chrome.webview.postMessage(window.__drain(true));
+    });
+  }
+  MDV.onTocVisibilityChanged = scheduleHeaderState;
+
+  window.__drain = function (headerOnly, eventsOnly) {
     var out = {
       mode: state.mode,
       activeId: state.activeId,
-      dirty: d ? d.dirty : false,
-      events: state.events,
+      layout: readerEl.dataset.layout,
+      tocVisible: MDV.isTocVisible(),
+      events: [],
       stats: null,
-      section: null,
     };
+    if (headerOnly) return JSON.stringify(out);
+    var d = state.docs.get(state.activeId);
+    out.dirty = d ? d.dirty : false;
+    out.events = state.events;
+    out.section = null;
     state.events = [];
+    if (eventsOnly) return JSON.stringify(out);
     if (state.statsStale && d) {
-      out.stats = computeStats();
       state.statsStale = false;
+      out.stats = computeStats();
     }
-    if (state.mode === "reader" && d) {
+    if (sectionStale && state.mode === "reader" && d) {
+      sectionStale = false;
       var s = MDV.currentSection ? MDV.currentSection() : null;
       if (s) out.section = s;
     }
@@ -750,14 +716,15 @@
   // 文本拉取（保存/关闭确认用）：按 id 取任意标签内容，无需切走当前视图
   window.__getTextMeta = function (id) {
     var d = state.docs.get(id);
-    return JSON.stringify(d ? { len: docLength(id) } : { len: 0 });
+    return d ? JSON.stringify({ len: docLength(id), rev: d.rev }) : null;
   };
 
-  window.__getTextChunk = function (id, start, end) {
+  window.__getTextChunk = function (id, start, end, rev) {
     var d = state.docs.get(id);
-    if (!d) return JSON.stringify("");
-    var s = d.st ? d.st.doc.sliceString(start, end) : (d.raw || "").slice(start, end);
-    return JSON.stringify(s);
+    if (!d || d.rev !== rev) return null;
+    var s = d.st ? d.st.doc.sliceString(start, end) : d.raw.slice(start, end);
+    if (end < docLength(id) && /[\uD800-\uDBFF]$/.test(s)) s = s.slice(0, -1);
+    return s;  // WebView2 会序列化返回值，不再对正文做双重转义。
   };
 
   // ================= 应用外壳：菜单栏 + 状态栏（第一期，specs/60-视觉与排版/00-视觉总则.md 外壳视觉法）=================
@@ -787,137 +754,6 @@
     }, ms || 2000);
   };
 
-  // ================= TTS 播放条（specs/40-功能域/03-TTS语音播报.md 「播放控件」/「桥协议登记与下行通道」）=================
-  // 页面只呈现状态与播放音频；合成/分块/缓存全在 Python 后台线程（「后台线程纪律」）。
-  // chunk 事件带虚拟 host URL，入队流式播放（边合成边播，「分块与流式」）。
-  var ttsbarEl = document.getElementById("ttsbar");
-  var ttsPauseBtn = document.getElementById("tts-pause");
-  var ttsCacheBtn = document.getElementById("tts-cache");
-  var ttsProgressEl = document.getElementById("tts-progress");
-  var ttsAudio = null;      // 当前 Audio 元素
-  var ttsQueue = [];        // 待播队列：{url, index}
-  var ttsCurIndex = -1;     // 当前正在播的块 index（背压确认用）
-  var ttsPlaying = false;   // 是否有音频在播/待播
-  var ttsPaused = false;
-
-  function ttsShow() { if (ttsbarEl) ttsbarEl.hidden = false; }
-  function ttsReset() {
-    if (ttsbarEl) ttsbarEl.hidden = true;
-    ttsQueue = [];
-    ttsCurIndex = -1;
-    if (ttsAudio) {
-      try { ttsAudio.pause(); ttsAudio.removeAttribute("src"); } catch (e) {}
-      ttsAudio = null;
-    }
-    ttsPlaying = false; ttsPaused = false;
-    if (ttsPauseBtn) ttsPauseBtn.textContent = "\u275A\u275A";
-  }
-  // 一块播完（或出错）：先回传确认让后端推进下一块合成，再播队列下一块（「背压门控」）
-  function ttsOnPlayEnded() {
-    var done = ttsCurIndex;
-    ttsCurIndex = -1;
-    if (done >= 0) pushEvent({ type: "ttsChunkPlayed", index: done });
-    ttsPlayNext();
-  }
-  function ttsPlayNext() {
-    if (!ttsQueue.length) { ttsPlaying = false; ttsCurIndex = -1; return; }
-    if (!ttsAudio) {
-      ttsAudio = new Audio();
-      ttsAudio.addEventListener("ended", ttsOnPlayEnded);
-      ttsAudio.addEventListener("error", ttsOnPlayEnded);
-    }
-    var item = ttsQueue.shift();
-    ttsCurIndex = item.index;
-    ttsAudio.src = item.url;
-    ttsPlaying = true;
-    var pr = ttsAudio.play();
-    // 自动播放被拒或加载失败也要回传确认，避免后端永久等待
-    if (pr && pr.catch) pr.catch(function () {
-      var idx = ttsCurIndex; ttsCurIndex = -1;
-      if (idx >= 0) pushEvent({ type: "ttsChunkPlayed", index: idx });
-      ttsPlayNext();
-    });
-  }
-
-  MDV.setTtsState = function (p) {
-    if (!p) return;
-    var s = p.state;
-    if (s === "playing") {
-      ttsShow(); ttsPaused = false;
-      // 新一轮播放：清除上一次的错误文案（「错误态不被停止态覆盖」）
-      if (ttsProgressEl) ttsProgressEl.textContent = "";
-      if (ttsPauseBtn) ttsPauseBtn.textContent = "\u275A\u275A";
-      // 恢复播放（resume 与首播同发 playing）：若当前音频处于暂停则续播
-      if (ttsAudio && ttsAudio.paused && ttsAudio.getAttribute("src")) {
-        var r = ttsAudio.play(); if (r && r.catch) r.catch(function () {});
-      }
-      return;
-    }
-    if (s === "chunk") {
-      ttsShow();
-      if (p.url) {
-        ttsQueue.push({ url: p.url, index: (typeof p.index === "number" ? p.index : -1) });
-        if (!ttsPlaying && !ttsPaused) ttsPlayNext();
-      }
-      return;
-    }
-    if (s === "progress") {
-      ttsShow();
-      if (ttsProgressEl && p.total) {
-        ttsProgressEl.textContent = (p.index || 0) + " / " + p.total + " 段 · " + (p.percent || 0) + "%";
-      }
-      return;
-    }
-    if (s === "paused") {
-      ttsPaused = true;
-      if (ttsPauseBtn) ttsPauseBtn.textContent = "\u25B6";
-      if (ttsAudio) { try { ttsAudio.pause(); } catch (e) {} }
-      return;
-    }
-    if (s === "cacheState") {
-      if (ttsCacheBtn) ttsCacheBtn.classList.toggle("on", !!p.on);
-      return;
-    }
-    if (s === "done" || s === "stopped" || s === "idle" || s === "error") {
-      if (s === "error") {
-        // 保留播放条显示错误文案，但清空音频队列/元素，避免下次 playing 误续旧音频（「错误态不被停止态覆盖」）
-        ttsQueue = [];
-        ttsCurIndex = -1;
-        if (ttsAudio) {
-          try { ttsAudio.pause(); ttsAudio.removeAttribute("src"); } catch (e) {}
-          ttsAudio = null;
-        }
-        ttsPlaying = false; ttsPaused = false;
-        ttsShow();
-        if (ttsProgressEl) ttsProgressEl.textContent = "播报失败：" + (p.message || "");
-      } else {
-        ttsReset();
-      }
-      return;
-    }
-  };
-
-  if (document.getElementById("tts-play")) {
-    document.getElementById("tts-play").addEventListener("click", function () {
-      pushEvent({ type: "ttsPlay", scope: "full" });
-    });
-  }
-  if (ttsPauseBtn) {
-    ttsPauseBtn.addEventListener("click", function () {
-      pushEvent({ type: ttsPaused ? "ttsResume" : "ttsPause" });
-    });
-  }
-  if (document.getElementById("tts-stop")) {
-    document.getElementById("tts-stop").addEventListener("click", function () {
-      pushEvent({ type: "ttsStop" });
-    });
-  }
-  if (ttsCacheBtn) {
-    ttsCacheBtn.addEventListener("click", function () {
-      pushEvent({ type: "ttsCacheToggle" });
-    });
-  }
-
   function menuEl(tag, cls, text) {
     var e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -941,20 +777,11 @@
   function menuAction(it) {
     if (!it || it.disabled || it.info || it.group) return;
     if (it.ev) pushEvent(it.ev);
-    else if (it.ttsSelection) {
-      var view = MDV.view;
-      var sel = "";
-      if (view && view.state && view.state.selection && view.state.selection.main) {
-        var m = view.state.selection.main;
-        if (m.from < m.to && view.state.doc) sel = view.state.doc.sliceString(m.from, m.to);
-      }
-      pushEvent({ type: "ttsPlay", scope: "selection", text: sel });
-    }
     else if (it.cmd) MDV.runCmd(it.cmd);
     else if (it.toggleToc) MDV.toggleToc();
     else if (it.palette) openPalette();
     else if (it.shortcuts) openHelp();
-    else if (it.radio === "reading") { uiMeta.readingMode = it.value; pushEvent({ type: "readingMode", mode: it.value }); }
+    else if (it.radio === "reading") { uiMeta.readingMode = it.value; pushEvent({ type: "readingMode", id: state.activeId, mode: it.value }); }
     else if (it.radio === "tocmode") { uiMeta.tocMode = it.value; pushEvent({ type: "tocMode", mode: it.value }); }
     else if (it.check === "toc") { MDV.toggleToc(); }
     else if (it.theme) { uiMeta.theme = it.theme; pushEvent({ type: "theme", id: it.theme }); }
@@ -1003,30 +830,26 @@
         { label: "全选", acc: "Ctrl+A", cmd: "selectAll" },
         { sep: true },
         { label: "查找 / 替换…", acc: "Ctrl+F / Ctrl+H", cmd: "find" },
-        { label: "复制纯文本", ev: { type: "copyPlain" } },
-        { sep: true },
-        { label: "朗读全文", acc: "Ctrl+Shift+L", ev: { type: "ttsPlay", scope: "full" } },
-        { label: "朗读选中文字", ttsSelection: true },
-        { label: "停止朗读", acc: "Ctrl+Shift+K", ev: { type: "ttsStop" } },
-        { label: "缓存本文档音频", ev: { type: "ttsCacheToggle" } },
-        { label: "管理音频缓存…", ev: { type: "ttsCacheManage" } }
+        { label: "复制纯文本", ev: { type: "copyPlain" } }
       ]},
       { label: "视图", items: [
         { label: "编辑 ⇄ 阅读", acc: "F2", cmd: "toggleMode" },
         { sep: true },
         { label: "排版模式", submenu: [
             { group: "阅读呈现" },
-            { label: "自动判别", radio: "reading", value: "auto", checked: uiMeta.readingMode === "auto" },
+            { label: "自动", radio: "reading", value: "auto", checked: uiMeta.readingMode === "auto" },
+            { label: "记录", radio: "reading", value: "note", checked: uiMeta.readingMode === "note" },
             { label: "书卷", radio: "reading", value: "book", checked: uiMeta.readingMode === "book" },
-            { label: "文档", radio: "reading", value: "doc", checked: uiMeta.readingMode === "doc" }
+            { label: "文章", radio: "reading", value: "article", checked: uiMeta.readingMode === "article" },
+            { label: "项目文档", radio: "reading", value: "doc", checked: uiMeta.readingMode === "doc" }
         ]},
         { label: "目录", submenu: [
             { label: "切换目录", acc: "Ctrl+Shift+O", toggleToc: true },
             { sep: true },
             { group: "目录规则" },
-            { label: "自动（书卷显示 / 文档长文显示）", radio: "tocmode", value: "auto", checked: uiMeta.tocMode === "auto" },
-            { label: "始终显示", radio: "tocmode", value: "always", checked: uiMeta.tocMode === "always" },
-            { label: "始终隐藏", radio: "tocmode", value: "never", checked: uiMeta.tocMode === "never" },
+            { label: "自动（书卷显示 / 文档长文显示）", radio: "tocmode", value: "auto", checked: MDV.tocRule() === "auto" },
+            { label: "始终显示", radio: "tocmode", value: "always", checked: MDV.tocRule() === "always" },
+            { label: "始终隐藏", radio: "tocmode", value: "never", checked: MDV.tocRule() === "never" },
             { sep: true },
             { info: "当前：" + seenLabel }
         ]},
@@ -1179,19 +1002,24 @@
 
   MDV.setUIMeta = function (meta) {
     if (meta) {
+      var reflow = ["readingFontCss", "readingSize", "readingLeading", "readingGap", "splitNotes"].some(
+        key => key in meta && meta[key] !== uiMeta[key]);
       for (var k in meta) uiMeta[k] = meta[k];
       var rootStyle = document.documentElement.style;
       // 外壳色板由 Python theme.py shell_vars() 下发（specs/60-视觉与排版/01-主题与颜色.md 「系统主题跟随与外壳 token」）
       if (meta.shellVars) {
         for (var sk in meta.shellVars) rootStyle.setProperty(sk, meta.shellVars[sk]);
       }
-      // 文档模式版心上限 = 屏幕宽 2/3（specs/30-数据与契约/00-桥协议.md 「外壳下行载荷」 / specs/60-视觉与排版/00-视觉总则.md）
-      if (meta.docMaxWidth) {
-        rootStyle.setProperty("--doc-max-width", Math.round(meta.docMaxWidth) + "px");
-      }
-      // 阅读字体（specs/60-视觉与排版/01-主题与颜色.md 「字号与阅读字体」）：auto 时移除变量，交回书卷/文档默认字体栈
-      if (meta.readingFontCss) rootStyle.setProperty("--reading-font", meta.readingFontCss);
-      else rootStyle.removeProperty("--reading-font");
+      if (meta.docMaxWidth) rootStyle.setProperty("--doc-max-width", Math.round(meta.docMaxWidth) + "px");
+      if (reflow) MDV.reflow(readerEl, function () {
+        if (uiMeta.readingFontCss) rootStyle.setProperty("--reading-font", uiMeta.readingFontCss);
+        else rootStyle.removeProperty("--reading-font");
+        readerEl.style.setProperty("--size-step", (uiMeta.readingSize || 0) * 2 + "px");
+        readerEl.style.setProperty("--leading-step", (uiMeta.readingLeading || 0) * .15);
+        readerEl.style.setProperty("--gap-step", (uiMeta.readingGap || 0) * .2 + "em");
+        readerEl.classList.toggle("split-notes", !!uiMeta.splitNotes);
+        if (state.activeId != null && state.mode === "reader") MDV.refreshToc(readerEl.dataset.layout);
+      });
     }
     document.body.classList.toggle("chrome-native", uiMeta.chrome === "native");
     document.body.classList.toggle("shell-dark", !!uiMeta.shellDark);
@@ -1200,42 +1028,11 @@
     updateModeChip();
   };
 
-  // ---- 窗口控制（第二期：自绘标题栏，specs/10-架构/02-启动时序.md 「窗口外壳与自绘标题栏」）----
-  var winTitleEl = document.getElementById("win-title");
-  var _winMin = document.getElementById("win-min");
-  var _winMax = document.getElementById("win-max");
-  var _winClose = document.getElementById("win-close");
-  if (_winMin) _winMin.addEventListener("click", function (e) { e.stopPropagation(); pushEvent({ type: "windowMin" }); });
-  if (_winMax) _winMax.addEventListener("click", function (e) { e.stopPropagation(); pushEvent({ type: "windowMax" }); });
-  if (_winClose) _winClose.addEventListener("click", function (e) { e.stopPropagation(); pushEvent({ type: "windowClose" }); });
-  Array.prototype.forEach.call(document.querySelectorAll("[data-drag]"), function (elm) {
-    var lastDown = 0;
-    elm.addEventListener("mousedown", function (e) {
-      if (e.button !== 0) return;
-      var now = Date.now();
-      var second = (now - lastDown) < 350;   // 双击的第二下
-      lastDown = now;
-      if (second) return;                    // 第二下不发起拖动，交给 dblclick 最大化
-      pushEvent({ type: "windowDrag" });      // 按下即拖动（系统原生移动循环，顺滑）
-    });
-    elm.addEventListener("dblclick", function (e) { e.preventDefault(); pushEvent({ type: "windowMax" }); });
-  });
-  MDV.setWindowTitle = function (t) { if (winTitleEl) winTitleEl.textContent = t || "MD Viewer"; };
-
-  // 边缘/角落缩放把手 → 通知 Python 程序化缩放（无边框窗口，specs/10-架构/02-启动时序.md 「窗口外壳与自绘标题栏」）
-  Array.prototype.forEach.call(document.querySelectorAll(".rz"), function (el) {
-    el.addEventListener("mousedown", function (e) {
-      e.preventDefault();
-      e.stopPropagation();
-      pushEvent({ type: "windowResize", edge: el.getAttribute("data-rz") });
-    });
-  });
-
   // ---- 命令面板 Ctrl+K（第三期，2026-11-06 增补：快捷键列 + 勾选态 + 子序列匹配）----
   var paletteEl = document.getElementById("palette");
   var paletteInput = document.getElementById("palette-input");
   var paletteList = document.getElementById("palette-list");
-  var _palSel = 0, _palItems = [], _palClosing = false;
+  var _palSel = -1, _palItems = [], _palReturnFocus = null;
 
   function flattenMenuItems(items, prefix) {
     var out = [];
@@ -1269,64 +1066,92 @@
     if (hay.indexOf(q) >= 0) return true;
     return subsequence(q, hay);
   }
+  function selectCommand(index, reveal) {
+    if (!_palItems.length) return;
+    var next = (index + _palItems.length) % _palItems.length;
+    if (next === _palSel) return;
+    var oldRow = paletteList.children[_palSel];
+    if (oldRow) {
+      oldRow.classList.remove("sel");
+      oldRow.setAttribute("aria-selected", "false");
+    }
+    _palSel = next;
+    var row = paletteList.children[next];
+    row.classList.add("sel");
+    row.setAttribute("aria-selected", "true");
+    paletteInput.setAttribute("aria-activedescendant", row.id);
+    if (reveal) row.scrollIntoView({ block: "nearest" });
+  }
+
   function renderPalette(q) {
     q = normQ(q);
     _palItems = collectCommands().filter(function (c) { return matchCommand(c, q); });
-    if (_palSel >= _palItems.length) _palSel = Math.max(0, _palItems.length - 1);
-    paletteList.innerHTML = "";
+    _palSel = -1;
+    paletteInput.removeAttribute("aria-activedescendant");
+    var rows = document.createDocumentFragment();
     if (!_palItems.length) {
-      var empty = menuEl("div", "pal-empty", "无匹配命令");
-      paletteList.appendChild(empty);
-      return;
+      rows.appendChild(menuEl("div", "pal-empty", "无匹配命令"));
     }
     _palItems.forEach(function (c, i) {
-      var row = menuEl("button", "pal-item" + (i === _palSel ? " sel" : ""));
+      var row = menuEl("button", "pal-item");
       row.type = "button";
+      row.id = "pal-option-" + i;
+      row.tabIndex = -1;
+      row.setAttribute("role", "option");
+      row.setAttribute("aria-selected", "false");
       var check = menuEl("span", "pal-check", menuChecked(c.it) ? "✓" : "");
       check.setAttribute("aria-hidden", "true");
       row.appendChild(check);
       row.appendChild(menuEl("span", "pal-label", c.label));
       if (c.kbd) row.appendChild(menuEl("span", "pal-kbd", c.kbd));
-      row.addEventListener("click", function () { _palSel = i; runPalette(); });
-      row.addEventListener("mousemove", function () { if (_palSel !== i) { _palSel = i; renderPalette(paletteInput ? paletteInput.value : ""); } });
-      paletteList.appendChild(row);
+      row.addEventListener("pointermove", function (e) {
+        if (e.pointerType !== "touch") selectCommand(i, false);
+      });
+      row.addEventListener("mousedown", function (e) { e.preventDefault(); });
+      row.addEventListener("click", function () { selectCommand(i, false); runPalette(); });
+      rows.appendChild(row);
     });
+    paletteList.replaceChildren(rows);
+    paletteList.scrollTop = 0;
+    selectCommand(0, false);
   }
   function runPalette() {
     var c = _palItems[_palSel];
     if (!c) return;
     closePalette();
-    // 等关闭动画（90ms）结束再执行，避免视觉上“消失得太急”
-    window.setTimeout(function () { menuAction(c.it); }, _palClosing ? 80 : 0);
+    menuAction(c.it);
   }
   function openPalette() {
     if (!paletteEl) return;
-    _palClosing = false;
-    paletteEl.classList.remove("closing");
+    if (paletteEl.hidden) _palReturnFocus = document.activeElement;
+    paletteEl.inert = false;
     paletteEl.hidden = false;
-    if (paletteInput) { paletteInput.value = ""; paletteInput.focus(); }
-    _palSel = 0;
+    paletteInput.value = "";
+    paletteInput.setAttribute("aria-expanded", "true");
     renderPalette("");
+    paletteInput.focus({ preventScroll: true });
   }
   function closePalette() {
     if (!paletteEl || paletteEl.hidden) return;
-    _palClosing = true;
-    paletteEl.classList.add("closing");
-    window.setTimeout(function () {
-      paletteEl.hidden = true;
-      paletteEl.classList.remove("closing");
-    }, 110);
+    paletteInput.setAttribute("aria-expanded", "false");
+    paletteInput.removeAttribute("aria-activedescendant");
+    paletteEl.inert = true;
+    paletteEl.hidden = true;
+    if (_palReturnFocus && _palReturnFocus.isConnected) _palReturnFocus.focus({ preventScroll: true });
+    _palReturnFocus = null;
   }
   if (paletteEl) {
     paletteEl.addEventListener("mousedown", function (e) { if (e.target === paletteEl) closePalette(); });
   }
   if (paletteInput) {
-    paletteInput.addEventListener("input", function () { _palSel = 0; renderPalette(paletteInput.value); });
+    paletteInput.addEventListener("input", function () { renderPalette(paletteInput.value); });
     paletteInput.addEventListener("keydown", function (e) {
       e.stopPropagation();
+      if (e.isComposing) return;
       if (e.key === "Escape") { e.preventDefault(); closePalette(); }
-      else if (e.key === "ArrowDown") { e.preventDefault(); if (_palItems.length) { _palSel = (_palSel + 1) % _palItems.length; renderPalette(paletteInput.value); } }
-      else if (e.key === "ArrowUp") { e.preventDefault(); if (_palItems.length) { _palSel = (_palSel - 1 + _palItems.length) % _palItems.length; renderPalette(paletteInput.value); } }
+      else if (e.key === "ArrowDown") { e.preventDefault(); selectCommand(_palSel + 1, true); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); selectCommand(_palSel - 1, true); }
+      else if (e.key === "Tab") closePalette();
       else if (e.key === "Enter") { e.preventDefault(); runPalette(); }
     });
   }

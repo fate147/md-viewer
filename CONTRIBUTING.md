@@ -39,41 +39,27 @@
 
 ## 开发环境
 
-仅 Windows，Python 3.12.x。
+仅 Windows，.NET SDK 10 + WebView2 Runtime。
 
-```bat
+```powershell
 git clone https://github.com/fate147/md-viewer.git
 cd md-viewer
 
-rem 依赖分两步装，第二步不能省（原因见 requirements.txt 注释）
-pip install -r requirements.txt
-pip install "clr-loader==0.2.6" --no-deps
-
-rem 仓库自带 SDD 闸门钩子（.githooks/commit-msg → tools/sdd_gate.py；
-rem .githooks/pre-commit → tools/specs_check.py）。首次克隆后必须启用：
-rem   git config core.hooksPath .githooks
-rem 切勿执行 unset——那会关掉规格一致性闸门。
-
-run.bat
+dotnet build src/shell/MdViewer.Shell.csproj -c Debug -p:Platform=x64
+.\src\shell\bin\x64\Debug\net10.0-windows10.0.19041.0\MDViewer.exe
 ```
 
-缺少 WebView2 Runtime 时，程序会自己弹提示并给出下载地址，不需要手动预装。
+缺少 WebView2 Runtime 时，安装器会提示在线安装地址，不需要手动内嵌运行时。
 
 ## 验证
 
-**提交 PR 前请自行跑一遍，并把输出贴进 PR 描述：**
+提交 PR 前至少跑：
 
-```bat
-py -3.12 tools/specs_check.py     rem 期望 SPECS_CHECK_PASS 或 PASS_WITH_WARNINGS
-python smoke_app.py               rem 期望输出 SMOKE_PASS
-python test_bridge_integration.py rem 期望输出 INTEGRATION_PASS=True
+```powershell
+py -3.12 tools/specs_check.py     # 期望 SPECS_CHECK_PASS 或 PASS_WITH_WARNINGS
 ```
 
-GUI 会短暂弹窗后自动退出。若 `INTEGRATION_PASS=False`，请贴完整输出而不是
-只说「有 bug」。
-
-性能相关改动另跑 `python perf_baseline.py`（需要自备 2 MB 级 `.md` 样本，
-样本不入库，脚本会在缺失时给出提示）。
+壳层自测开关见 `tools/pack/README.md` 的「回归脚本」；测试脚本未经授权不得运行。
 
 ## 常用工具
 
@@ -89,14 +75,12 @@ GUI 会短暂弹窗后自动退出。若 `INTEGRATION_PASS=False`，请贴完整
 |---|---|
 | `specs/` | 行为契约，**先读这里** |
 | `records/` | 变更流水、进度、欠账、归档 |
-| `src/core/` | 零 UI 依赖：配置、会话、文件 IO、主题数据、类型判定、电子书抽取 |
-| `src/ui/` | Tk 窗口壳 + WebView2 桥 |
-| `src/services/` | 导出、纯文本、TTS |
+| `src/shell/` | WinUI 3 原生壳（C#/.NET）：窗口、菜单、状态栏、文件 IO、配置、会话、主题、导出 |
 | `src/assets/` | 前端（CodeMirror 6 编辑层 + marked 阅读层） |
-| `installer/` | C# 启动器 / 关联守护 + Inno Setup 脚本 |
-| `tools/` | 检查脚本、打包脚本、CodeMirror bundle 与图标生成链 |
+| `installer/` | 关联守护 + Inno Setup 脚本 |
+| `tools/` | 规格检查、打包脚本、CodeMirror bundle 与图标生成链 |
 
-文本缓冲的权威在前端 `state.docs`，Python 只存元数据——改桥相关逻辑前请先读
+文本缓冲的权威在前端 `state.docs`，壳侧只存元数据——改桥相关逻辑前请先读
 `specs/30-数据与契约/00-桥协议.md`。
 
 ## 提交信息
